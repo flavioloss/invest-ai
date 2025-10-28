@@ -5,15 +5,6 @@ import uvicorn
 import math
 
 
-async def list_availables_sheets():
-    """
-    Read the excel file containing the investment information,
-    and return a list of available sheets
-    """
-    xl = pd.ExcelFile(SPREADSHEET_FILEPATH)
-    return {"message": xl.sheet_names}
-
-
 def update_investment_distributions() -> None:
     """
     Update the investment distributions in the "Distribution" sheet.
