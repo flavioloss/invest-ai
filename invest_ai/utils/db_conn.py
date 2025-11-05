@@ -13,9 +13,10 @@ class DatabaseConnection:
         self.DB_PASSWORD = "admin"
         self.DB_PORT = "5432"
 
-    def connect_safely(self, query: str):
+    def execute_query(self, query: str):
         """
-        Connects to PostgreSQL using a context manager for safety.
+        Connects to PostgreSQL and executes a query. Commits for data-changing queries.
+        Returns query result for SELECT, else None.
         """
         try:
             with psycopg2.connect(
@@ -26,13 +27,12 @@ class DatabaseConnection:
                 port=self.DB_PORT
             ) as conn:
                 with conn.cursor() as cursor:
-
                     cursor.execute(query)
-
-                    query_result = cursor.fetchall()
-                    conn
-
-                    return query_result
+                    if query.strip().lower().startswith("select"):
+                        return cursor.fetchall()
+                    else:
+                        conn.commit()
+                        return None
         except (Exception, psycopg2.DatabaseError) as error:
             print(
                 f"Error while connecting to PostgreSQL: {error}",
