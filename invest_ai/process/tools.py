@@ -3,23 +3,69 @@ from openpyxl import load_workbook
 from pydantic import BaseModel
 import uvicorn
 import math
+from utils.db_conn import DatabaseConnection
+
+db = DatabaseConnection()
+
+def update_investments(user_id):
+    investment_types = db.execute_query(f"""
+        SELECT DISTINCT da.asset_type
+        FROM ai_invest.dim_asset AS da
+        INNER JOIN ai_invest.fact_allocation AS fa
+            ON fa.asset_id = da.asset_id
+        WHERE fa.user_id = {user_id} 
+        AND fa.investment_value > 0
+    """)
+    for inv_type in investment_types:
+        update_distribution(user_id, inv_type)
+        update_allocation(user_id, inv_type)
 
 
-def update_investment_distributions() -> None:
-    """
-    Update the investment distributions in the "Distribution" sheet.
-    """
-    wb = load_workbook(SPREADSHEET_FILEPATH)
-    total_values = []
-    for sheet in wb.sheetnames[1:]:
-        df = pd.read_excel(SPREADSHEET_FILEPATH, sheet_name=sheet)
-        invest_sum = round(float(df.iloc[:-1, -1].sum()), 2)
-        total_values.append(invest_sum)
-        for i in range(1, len(wb["Distribution"]["A"])):
-            if wb["Distribution"]["A"][i].value == sheet:
-                wb["Distribution"]["D"][i].value = invest_sum
-    wb.save(SPREADSHEET_FILEPATH)
+def update_distribution(user_id, inv_type):
+    db.execute_query(f"""
+        UPDATE ai_invest.fact_distribution
+        SET investment_value = (
+                SELECT SUM(fa.investment_value)
+                FROM ai_invest.fact_allocation AS fa
+                INNER JOIN ai_invest.dim_asset AS da
+                    ON fa.asset_id = da.asset_id
+                WHERE da.asset_type = '{inv_type[0]}'
+            )
+        WHERE investment_type = '{inv_type[0]}'
+        AND user_id = {user_id}
+    """)
 
+    db.execute_query(f"""
+        UPDATE ai_invest.fact_distribution
+            SET current_alloc = (
+                SELECT investment_value / (
+                    SELECT SUM(investment_value)
+                    FROM ai_invest.fact_allocation
+                )
+            )
+            WHERE user_id = {user_id}
+            AND investment_type = '{inv_type[0]}';
+    """)
+
+
+def update_allocation(user_id, inv_type):
+    db.execute_query(f"""
+        UPDATE ai_invest.fact_allocation AS fa
+        SET current_alloc = (
+            SELECT fa.investment_value / (
+                SELECT SUM(investment_value)
+                FROM ai_invest.fact_allocation fa
+                INNER JOIN ai_invest.dim_asset da
+                    ON fa.asset_id = da.asset_id
+                WHERE da.asset_type = '{inv_type[0]}'
+                AND fa.user_id = {user_id}
+            )
+        )
+        FROM ai_invest.dim_asset AS da
+        WHERE fa.asset_id = da.asset_id
+        AND da.asset_type = '{inv_type[0]}'
+        AND fa.user_id = {user_id}
+    """)
 
 
 def get_investment_distribution(sheet_name: str, total_value: int) -> dict:
