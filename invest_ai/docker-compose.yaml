@@ -5,6 +5,17 @@ volumes:
   n8n_storage:
 
 services:
+  mcp-app:
+    container_name: mcp-app
+    image: mcp-app
+    build:
+      context: .
+      dockerfile: .docker/fastapi-mcp.dockerfile
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT}
+    ports:
+      - 8000:8000
+
   postgres:
     image: postgres:16
     restart: always
@@ -18,7 +29,7 @@ services:
       - 5432:5432
     volumes:
       - db_storage:/var/lib/postgresql/data
-      - ./init-data.sh:/docker-entrypoint-initdb.d/init-data.sh
+      - ./init-db-data.sh:/docker-entrypoint-initdb.d/init-db-data.sh
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -h localhost -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
       interval: 5s
@@ -44,3 +55,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin
+    restart: always
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL}
+      - PGADMIN_DEFAULT_PASSWORD=${POSTGRES_PASSWORD}
+    ports:
+      - 5050:80
+    depends_on:
+      - postgres
