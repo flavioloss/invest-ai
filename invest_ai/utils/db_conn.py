@@ -1,5 +1,6 @@
 import psycopg2
 import sys
+import pandas as pd
 
 
 class DatabaseConnection:
@@ -38,3 +39,28 @@ class DatabaseConnection:
                 f"Error while connecting to PostgreSQL: {error}",
                 file=sys.stderr
             )
+
+    def execute_query_to_df(self, query: str):
+        """
+        Connects to PostgreSQL and executes a query. Commits for data-changing queries.
+        Returns query result for SELECT, else None.
+        """
+        try:
+            with psycopg2.connect(
+                host=self.DB_SERVER,
+                database=self.DB_NAME,
+                user=self.DB_USER,
+                password=self.DB_PASSWORD,
+                port=self.DB_PORT
+            ) as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(query)
+                    result = cursor.fetchall()
+                    columns = [col.name.lower() for col in cursor.description]
+
+            return pd.DataFrame(result, columns=columns)
+
+        except (Exception, psycopg2.DatabaseError) as error:
+            return {
+                "error": f"Error while connecting to PostgreSQL: {error}"
+            }
