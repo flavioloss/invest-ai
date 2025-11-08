@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.121.0",
     "fastapi-mcp>=0.4.0",
     "litellm>=1.78.7",
+    "pandas>=2.3.3",
     "psycopg2-binary>=2.9.11",
     "uvicorn>=0.38.0",
 ]
