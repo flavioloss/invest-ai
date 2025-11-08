@@ -65,7 +65,7 @@ def update_investments(user_id):
 
 def get_investment_allocation(user_id, asset_type, investment_value):
     """
-    Given a total investment value, this function returns the 
+    Given a total investment value, this function returns the
     monetary value for each investment based on each investment desired allocation.
     Works for specific asset types, not general investment distribution.
     """
@@ -74,7 +74,6 @@ def get_investment_allocation(user_id, asset_type, investment_value):
     updated_inv_value = investment_value
 
     while math.ceil(sum_to_be_invested) != investment_value:
-
         dataset = db.execute_query_to_df(f"""
             SELECT da.tick_code, fa.current_alloc, fa.desired_alloc
             FROM ai_invest.dim_asset AS da
@@ -84,17 +83,23 @@ def get_investment_allocation(user_id, asset_type, investment_value):
             AND da.asset_type = '{asset_type}'
         """)
 
-        for idx, row in dataset.iterrows():
-            if row['desired_alloc'] >= row['current_alloc'] and row['desired_alloc'] < 1.0:
-
-                if distribution.get(row['tick_code']) is None:
-                    distribution[row['tick_code']] = row['desired_alloc'] * updated_inv_value
+        for _, row in dataset.iterrows():
+            if (
+                row["desired_alloc"] >= row["current_alloc"]
+                and row["desired_alloc"] < 1.0
+            ):
+                if distribution.get(row["tick_code"]) is None:
+                    distribution[row["tick_code"]] = (
+                        row["desired_alloc"] * updated_inv_value
+                    )
                 else:
-                    distribution[row['tick_code']] += row['desired_alloc'] * updated_inv_value
+                    distribution[row["tick_code"]] += (
+                        row["desired_alloc"] * updated_inv_value
+                    )
 
         sum_to_be_invested = sum(list(distribution.values()))
         updated_inv_value = investment_value - sum_to_be_invested
-    
+
     for key in distribution.keys():
         distribution[key] = float(round(distribution[key], 2))
 
@@ -112,7 +117,6 @@ def check_if_asset_exists(tick_code):
 
 
 def execute_investments(user_id, asset_type, alloc_dict):
-
     values_dataset = db.execute_query_to_df(f"""
         SELECT da.tick_code, fa.investment_value
         FROM ai_invest.dim_asset AS da
@@ -122,15 +126,19 @@ def execute_investments(user_id, asset_type, alloc_dict):
         AND da.asset_type = '{asset_type}'
     """)
 
-
     for tick_code, invest_value in alloc_dict.items():
         values_dataset.loc[
-            values_dataset['tick_code'] == tick_code, 'investment_value'
-        ] = values_dataset.loc[
-            values_dataset['tick_code'] == tick_code, 'investment_value'
-        ].astype(float) + invest_value
-    
-    values_dataset['investment_value'] = values_dataset['investment_value'].astype(float)
+            values_dataset["tick_code"] == tick_code, "investment_value"
+        ] = (
+            values_dataset.loc[
+                values_dataset["tick_code"] == tick_code, "investment_value"
+            ].astype(float)
+            + invest_value
+        )
+
+    values_dataset["investment_value"] = values_dataset["investment_value"].astype(
+        float
+    )
 
     tick_value_string = ", ".join(
         str(tuple(row)) for row in values_dataset.itertuples(index=False, name=None)
@@ -146,6 +154,5 @@ def execute_investments(user_id, asset_type, alloc_dict):
         AND da.tick_code = v.tick_code
         AND fa.user_id = {user_id}
         AND da.asset_type = '{asset_type}';
-    """
-)
+    """)
     update_investments(user_id)
