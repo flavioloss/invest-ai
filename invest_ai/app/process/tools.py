@@ -1,5 +1,5 @@
 import math
-from utils.db_conn import DatabaseConnection
+from invest_ai.app.process.db_conn import DatabaseConnection
 
 db = DatabaseConnection()
 
