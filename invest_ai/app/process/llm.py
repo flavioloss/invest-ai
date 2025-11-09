@@ -19,6 +19,7 @@ class LLM:
             "enforce_validation": True
         },
         available_tools: Optional[Dict[str, Any]] = {},
+        verbose: bool = False,
     ):
         self.model_name = model_name
         self.api_key = api_key
@@ -26,6 +27,7 @@ class LLM:
         self.max_tokens = max_tokens
         self.response_format = response_format
         self.available_tools = available_tools
+        self.verbose = verbose
         self.tool_calls_count = {tool: 0 for tool in available_tools.keys()}
         self.tool_system_prompt = """
 You can respond in text or call tools to generate results.
@@ -316,6 +318,11 @@ overall structure.""",
                         "progress. Ending execution."
                     )
                 try:
+                    if self.verbose:
+                        print(
+                            f"Calling tool: {tool_name} "
+                            f"with args: {function_args}"
+                        )
                     tools_outputs[tool_name] = (
                         available_tools[tool_name]["function"](**function_args)
                     )
