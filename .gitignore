@@ -8,6 +8,9 @@ wheels/
 *.env
 *.ipynb
 *.xlsx
+*.xml
+*.iml
+/.idea
 
 # Virtual environments
 .venv
