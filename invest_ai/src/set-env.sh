@@ -2,8 +2,8 @@
 # Set ENVIRONMENT variable in .env based on current git branch
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 if [ "$BRANCH" = "master" ]; then
-  echo "ENVIRONMENT=prod" > .env
+  printf "\nENVIRONMENT=prod" >> .env
 else
-  echo "ENVIRONMENT=dev" > .env
+  printf "\nENVIRONMENT=dev" >> .env
 fi
-echo ".env file set for branch: $BRANCH (ENVIRONMENT=$(cat .env | cut -d'=' -f2))"
+echo ".env file appended for branch: $BRANCH (ENVIRONMENT=$(tail -n 1 .env | cut -d'=' -f2))"
