@@ -1,0 +1,12 @@
+meuroboinvestidor.com.br {
+    reverse_proxy mcp-app:8000
+}
+
+n8n.meuroboinvestidor.com.br {
+    reverse_proxy n8n:5678
+}
+
+pgadmin.meuroboinvestidor.com.br {
+    reverse_proxy pgadmin:5050
+}
+

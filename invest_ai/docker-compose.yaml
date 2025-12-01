@@ -3,8 +3,23 @@ version: '3.8'
 volumes:
   db_storage:
   n8n_storage:
+  caddy_data:
+  caddy_config:
 
 services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - meuroboinvestidor_network
+
   mcp-app:
     container_name: mcp-app
     image: mcp-app
@@ -13,8 +28,8 @@ services:
       dockerfile: .docker/fastapi-mcp.dockerfile
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
-    ports:
-      - 8000:8000
+    networks:
+      - meuroboinvestidor_network
 
   postgres:
     image: postgres:16
@@ -26,7 +41,7 @@ services:
       - POSTGRES_NON_ROOT_USER
       - POSTGRES_NON_ROOT_PASSWORD
     ports:
-      - 5432:5432
+      - "127.0.0.1:5432:5432"
     volumes:
       - db_storage:/var/lib/postgresql/data
       - ./init-db-data.sh:/docker-entrypoint-initdb.d/init-db-data.sh
@@ -35,6 +50,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - meuroboinvestidor_network
 
   n8n:
     image: docker.n8n.io/n8nio/n8n
@@ -46,8 +63,6 @@ services:
       - DB_POSTGRESDB_DATABASE=${POSTGRES_DB}
       - DB_POSTGRESDB_USER=${POSTGRES_NON_ROOT_USER}
       - DB_POSTGRESDB_PASSWORD=${POSTGRES_NON_ROOT_PASSWORD}
-    ports:
-      - 5678:5678
     links:
       - postgres
     volumes:
@@ -55,6 +70,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      - meuroboinvestidor_network
 
   pgadmin:
     image: dpage/pgadmin4
@@ -63,7 +80,11 @@ services:
     environment:
       - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL}
       - PGADMIN_DEFAULT_PASSWORD=${POSTGRES_PASSWORD}
-    ports:
-      - 5050:80
     depends_on:
       - postgres
+    networks:
+      - meuroboinvestidor_network
+
+networks:
+  meuroboinvestidor_network:
+    name: meuroboinvestidor_network

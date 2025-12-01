@@ -1,0 +1,20 @@
+services:
+  mcp-app:
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: null
+
+  postgres:
+    networks: null
+
+  n8n:
+    ports:
+      - "127.0.0.1:5678:5678"
+    networks: null
+
+  pgadmin:
+    ports:
+      - "127.0.0.1:5050:80"
+    networks: null
+
+networks: {}
