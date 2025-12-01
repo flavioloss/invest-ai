@@ -8,7 +8,7 @@ class DatabaseConnection:
     A class to handle PostgreSQL database connections.
     """
     def __init__(self):
-        self.DB_SERVER = "localhost"
+        self.DB_SERVER = "postgres"
         self.DB_NAME = "invest_ai"
         self.DB_USER = "admin"
         self.DB_PASSWORD = "admin"
@@ -35,10 +35,9 @@ class DatabaseConnection:
                         conn.commit()
                         return None
         except (Exception, psycopg2.DatabaseError) as error:
-            print(
-                f"Error while connecting to PostgreSQL: {error}",
-                file=sys.stderr
-            )
+            return {
+                "error": f"Error executing query: {error}"
+            }
 
     def execute_query_to_df(self, query: str):
         """
@@ -62,5 +61,5 @@ class DatabaseConnection:
 
         except (Exception, psycopg2.DatabaseError) as error:
             return {
-                "error": f"Error while connecting to PostgreSQL: {error}"
+                "error": f"Error executing query: {error}"
             }
