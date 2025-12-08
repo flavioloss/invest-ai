@@ -1,5 +1,5 @@
-meuroboinvestidor.com.br {
-    reverse_proxy mcp-app:8000
+api.meuroboinvestidor.com.br {
+    reverse_proxy api:8000
 }
 
 n8n.meuroboinvestidor.com.br {
