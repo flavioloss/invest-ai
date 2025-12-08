@@ -20,12 +20,12 @@ services:
     networks:
       - meuroboinvestidor_network
 
-  mcp-app:
-    container_name: mcp-app
-    image: mcp-app
+  api:
+    container_name: api
+    image: api
     build:
       context: .
-      dockerfile: .docker/fastapi-mcp.dockerfile
+      dockerfile: .docker/mcp-app.dockerfile
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
     networks:
