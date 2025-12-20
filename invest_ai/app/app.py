@@ -6,11 +6,27 @@ from app.process.prompts import (
     INVEST_CHATBOT_SYSTEM_PROMPT,
     INVEST_CHATBOT_USER_PROMPT,
 )
+from app.auth import (
+    create_access_token,
+    get_current_user,
+    Token,
+    get_user,
+    verify_password,
+)
 from app.process.llm import LLM
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 import uvicorn
 import os
+from datetime import timedelta
+from dotenv import load_dotenv
+
+
+load_dotenv()
+
+app = FastAPI()
+
 
 def init_tools():
     return {
@@ -66,7 +82,21 @@ def init_tools():
         },
     }
 
-app = FastAPI()
+
+@app.post("/token", response_model=Token)
+async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):
+    user = get_user(form_data.username)
+    if not user or not verify_password(form_data.password, user["hashed_password"]):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    access_token_expires = timedelta(minutes=30)
+    access_token = create_access_token(
+        data={"sub": user["email"]}, expires_delta=access_token_expires
+    )
+    return {"access_token": access_token, "token_type": "bearer"}
 
 
 @app.get("/")
@@ -81,7 +111,7 @@ class ChatbotRequest(BaseModel):
 
 @app.post("/invest_ai_chat")
 async def invest_ai_chat(
-    request: ChatbotRequest
+    request: ChatbotRequest, current_user: dict = Depends(get_current_user)
 ) -> None:
     """
     Handles the user question by providing it to a chatbot
