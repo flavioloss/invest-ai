@@ -6,7 +6,7 @@ from app.process.prompts import (
     INVEST_CHATBOT_SYSTEM_PROMPT,
     INVEST_CHATBOT_USER_PROMPT,
 )
-from app.auth import (
+from app.auth.api_auth import (
     create_access_token,
     get_current_user,
     Token,
