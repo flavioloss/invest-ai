@@ -1,0 +1,122 @@
+from app.process.tools import (
+    get_investment_allocation,
+    execute_investments,
+)
+from app.process.prompts import (
+    INVEST_CHATBOT_SYSTEM_PROMPT,
+    INVEST_CHATBOT_USER_PROMPT,
+)
+from app.process.llm import LLM
+from fastapi import FastAPI
+from pydantic import BaseModel
+import uvicorn
+import os
+
+def init_tools():
+    return {
+        "get_investment_allocation": {
+            "function": get_investment_allocation,
+            "description": (
+                "Given a total investment value, this function returns the monetary "
+                "value for each investment based on each investment percentage. "
+                "If asset_type is 'all', it returns one estimation per asset type."
+            ),
+            "args": {
+                "user_id": {
+                    "description": "The user ID for whom to get the investment distribution.",
+                    "type": "integer",
+                },
+                "investment_value": {
+                    "description": "The total investment value to be distributed.",
+                    "type": "number",
+                },
+                "asset_type": {
+                    "description": "The asset type for which to get the investment distribution (e.g., ETF, BDR, etc). Defaults to 'all'.",
+                    "type": "string",
+                    "optional": True,
+                    "default": "all"
+                },
+            },
+        },
+        "execute_investments": {
+            "function": execute_investments,
+            "description": (
+                "Updates the investment values in the given asset type "
+                "based on the distribution dictionary. "
+                "Use the return value of the get_investment_distribution "
+                "function as the parameter distribution_dict. "
+                "If asset_type is 'all', it executes investments for all asset types."
+            ),
+            "args": {
+                "user_id": {
+                    "description": "The user ID for whom to execute the investments.",
+                    "type": "integer",
+                },
+                "alloc_dict": {
+                    "description": "A dictionary with investment ticks as keys and their corresponding monetary values.",
+                    "type": "object",
+                },
+                "asset_type": {
+                    "description": "The asset type for which to execute the investments (e.g., ETF, BDR, etc). Defaults to 'all'.",
+                    "type": "string",
+                    "optional": True,
+                    "default": "all"
+                },
+            },
+        },
+    }
+
+app = FastAPI()
+
+
+@app.get("/")
+async def root():
+    return {"message": "InvestAI API"}
+
+
+class ChatbotRequest(BaseModel):
+    user_id: int
+    user_message: str
+
+
+@app.post("/invest_ai_chat")
+async def invest_ai_chat(
+    request: ChatbotRequest
+) -> None:
+    """
+    Handles the user question by providing it to a chatbot
+    """
+    try:
+        available_tools = init_tools()
+        llm = LLM(
+            model_name="gemini/gemini-2.5-flash",
+            api_key=os.getenv("GEMINI_API_KEY"),
+            temperature=0.1,
+            available_tools=available_tools,
+            verbose=True,
+        )
+
+        message = [
+            {"role": "system", "content": INVEST_CHATBOT_SYSTEM_PROMPT},
+            {"role": "user", "content": INVEST_CHATBOT_USER_PROMPT.format(
+                user_id=request.user_id,
+                user_question=request.user_message
+            )},
+        ]
+        response = llm.complete_with_tools(
+            messages=message,
+            call_tools=available_tools,
+            insert_tool_call_instruction=True,
+        )
+
+        if "error" in response:
+            return {"error": f"Error in chatbot processing: {response['error']}"}
+
+        return response["message"]
+
+    except Exception as e:
+        return {"error": f"Exception in chatbot processing: {e}"}
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)
