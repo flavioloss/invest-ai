@@ -1,5 +1,5 @@
 import psycopg2
-import sys
+import os
 import pandas as pd
 
 
@@ -8,11 +8,13 @@ class DatabaseConnection:
     A class to handle PostgreSQL database connections.
     """
     def __init__(self):
-        self.DB_SERVER = "postgres"
-        self.DB_NAME = "invest_ai"
-        self.DB_USER = "admin"
-        self.DB_PASSWORD = "admin"
-        self.DB_PORT = "5432"
+
+        self.db_host = os.getenv("POSTGRES_HOST")
+        self.db_name = os.getenv("POSTGRES_DB")
+        self.db_user = os.getenv("POSTGRES_USER")
+        self.db_password = os.getenv("POSTGRES_PASSWORD")
+        self.db_port = os.getenv("POSTGRES_PORT")
+        print(f"DatabaseConnection initialized with host={self.db_host}, db={self.db_name}, user={self.db_user}, port={self.db_port}")
 
     def execute_query(self, query: str):
         """
@@ -21,11 +23,11 @@ class DatabaseConnection:
         """
         try:
             with psycopg2.connect(
-                host=self.DB_SERVER,
-                database=self.DB_NAME,
-                user=self.DB_USER,
-                password=self.DB_PASSWORD,
-                port=self.DB_PORT
+                host=self.db_host,
+                database=self.db_name,
+                user=self.db_user,
+                password=self.db_password,
+                port=self.db_port
             ) as conn:
                 with conn.cursor() as cursor:
                     cursor.execute(query)
@@ -46,11 +48,11 @@ class DatabaseConnection:
         """
         try:
             with psycopg2.connect(
-                host=self.DB_SERVER,
-                database=self.DB_NAME,
-                user=self.DB_USER,
-                password=self.DB_PASSWORD,
-                port=self.DB_PORT
+                host=self.db_host,
+                database=self.db_name,
+                user=self.db_user,
+                password=self.db_password,
+                port=self.db_port
             ) as conn:
                 with conn.cursor() as cursor:
                     cursor.execute(query)
