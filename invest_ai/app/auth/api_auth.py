@@ -5,10 +5,17 @@ from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
 import os
 from app.process.db_conn import DatabaseConnection
+from cryptography.fernet import Fernet
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "secret-key")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
+ENCRYPTION_KEY = os.environ.get("ENCRYPTION_KEY")
+if not ENCRYPTION_KEY:
+    raise ValueError("ENCRYPTION_KEY environment variable not set. Run 'python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\"' to generate a key.")
+fernet = Fernet(ENCRYPTION_KEY.encode())
+
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
@@ -18,7 +25,6 @@ class Token(BaseModel):
 
 class TokenData(BaseModel):
     username: str | None = None
-
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode = data.copy()
@@ -42,9 +48,15 @@ def get_user(username: str):
         return {"email": user[0], "username": user[1], "hashed_password": user[2]}
     return None
 
-def verify_password(plain_password, hashed_password):
-    return plain_password == hashed_password
-
+def verify_password(plain_password: str, encrypted_password: str) -> bool:
+    """Verifies a plain password against an encrypted one."""
+    if not encrypted_password:
+        return False
+    try:
+        decrypted_password = fernet.decrypt(encrypted_password.encode()).decode()
+        return plain_password == decrypted_password
+    except Exception:
+        return False
 
 async def get_current_user(token: str = Depends(oauth2_scheme)):
     credentials_exception = HTTPException(
@@ -64,3 +76,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     if user is None:
         raise credentials_exception
     return user
+
+def encrypt_password(password: str) -> str:
+    """Encrypts a password."""
+    return fernet.encrypt(password.encode()).decode()
