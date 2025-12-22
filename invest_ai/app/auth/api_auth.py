@@ -55,6 +55,22 @@ def verify_password(plain_password: str, encrypted_password: str) -> bool:
         return False
 
 def get_user(username: str):
+    """
+    Retrieve a user record from the database by email/username.
+
+    Args:
+        username (str): The email address (or username) of the user to retrieve.
+
+    Returns:
+        dict | None: A dictionary containing user data with the keys
+        ``user_id``, ``email``, ``username``, ``hashed_password``, and ``phone``
+        if the user is found; otherwise ``None`` if no user exists with the
+        given identifier or if an error is returned from the database query.
+
+    Exceptions:
+        This function does not raise exceptions directly; callers should handle
+        the case where ``None`` is returned to detect missing users or errors.
+    """
     db = DatabaseConnection()
     query = "SELECT user_id, user_email, user_name, user_password, user_phone FROM invest_ai.dim_user WHERE user_email = %s"
     result = db.execute_query(query, (username,))
