@@ -116,6 +116,20 @@ def update_user_password(user_email: str, update_data: UserPasswordUpdate):
     return {"message": "Password updated successfully"}
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
+    """
+    Create a signed JWT access token.
+
+    Args:
+        data (dict): The payload data to include in the token. Typically contains a
+            subject identifier under the "sub" claim (for example, the user's email).
+        expires_delta (timedelta | None, optional): An optional time delta specifying
+            how long the token should remain valid. If not provided, a default
+            expiration of 15 minutes from the current UTC time is used.
+
+    Returns:
+        str: The encoded JWT access token string, signed with the configured
+        SECRET_KEY and ALGORITHM, and containing an "exp" (expiration) claim.
+    """
     to_encode = data.copy()
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
