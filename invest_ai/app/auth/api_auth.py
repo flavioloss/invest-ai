@@ -58,7 +58,7 @@ def get_user(username: str):
     db = DatabaseConnection()
     query = "SELECT user_id, user_email, user_name, user_password, user_phone FROM invest_ai.dim_user WHERE user_email = %s"
     result = db.execute_query(query, (username,))
-    if result and "error" not in result and result[0]:
+    if result and "error" not in result and len(result) > 0:
         user = result[0]
         return {"user_id": user[0], "email": user[1], "username": user[2], "hashed_password": user[3], "phone": user[4]}
     return None
@@ -77,7 +77,7 @@ def create_user(user: UserCreate):
     params = (user.email, encrypted_password, user.full_name, user.phone)
     result = db.execute_query(query, params)
     
-    if result and "error" not in result and result[0]:
+    if result and "error" not in result and len(result) > 0:
         new_user = result[0]
         return UserResponse(user_id=new_user[0], email=new_user[1], full_name=new_user[2], phone=new_user[3])
     
