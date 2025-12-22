@@ -6,13 +6,6 @@ from app.process.prompts import (
     INVEST_CHATBOT_SYSTEM_PROMPT,
     INVEST_CHATBOT_USER_PROMPT,
 )
-from app.auth.api_auth import (
-    create_access_token,
-    get_current_user,
-    Token,
-    get_user,
-    verify_password,
-)
 from app.process.llm import LLM
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
@@ -22,11 +15,41 @@ import os
 from datetime import timedelta
 from dotenv import load_dotenv
 
+from app.auth.api_auth import (
+    create_access_token,
+    get_current_user,
+    get_user,
+    verify_password,
+    create_user,
+    UserCreate, 
+    UserResponse,
+    Token
+)
 
 load_dotenv()
 
 app = FastAPI()
 
+
+@app.post("/token", response_model=Token)
+async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):
+    user = get_user(form_data.username)
+    if not user or not verify_password(form_data.password, user["hashed_password"]):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    access_token_expires = timedelta(minutes=30)
+    access_token = create_access_token(
+        data={"sub": user["email"]}, expires_delta=access_token_expires
+    )
+    return {"access_token": access_token, "token_type": "bearer"}
+
+@app.post("/users/", response_model=UserResponse)
+def register_user(user: UserCreate):
+    """Creates a new user."""
+    return create_user(user)
 
 def init_tools():
     return {
@@ -83,22 +106,6 @@ def init_tools():
     }
 
 
-@app.post("/token", response_model=Token)
-async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):
-    user = get_user(form_data.username)
-    if not user or not verify_password(form_data.password, user["hashed_password"]):
-        raise HTTPException(
-            status_code=401,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    access_token_expires = timedelta(minutes=30)
-    access_token = create_access_token(
-        data={"sub": user["email"]}, expires_delta=access_token_expires
-    )
-    return {"access_token": access_token, "token_type": "bearer"}
-
-
 @app.get("/")
 async def root():
     return {"message": "InvestAI API"}
@@ -116,10 +123,13 @@ async def invest_ai_chat(
     """
     Handles the user question by providing it to a chatbot
     """
+    if request.user_id != current_user["user_id"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
     try:
         available_tools = init_tools()
         llm = LLM(
-            model_name="gemini/gemini-2.5-flash",
+            model_name="gemini/gemini-1.5-flash",
             api_key=os.getenv("GEMINI_API_KEY"),
             temperature=0.1,
             available_tools=available_tools,

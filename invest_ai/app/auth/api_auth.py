@@ -2,7 +2,7 @@ import jwt
 from datetime import datetime, timedelta
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 import os
 from app.process.db_conn import DatabaseConnection
 from cryptography.fernet import Fernet
@@ -13,11 +13,22 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 ENCRYPTION_KEY = os.environ.get("ENCRYPTION_KEY")
 if not ENCRYPTION_KEY:
-    raise ValueError("ENCRYPTION_KEY environment variable not set. Run 'python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\"' to generate a key.")
+    raise ValueError("ENCRYPTION_KEY environment variable not set.")
 fernet = Fernet(ENCRYPTION_KEY.encode())
 
-
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str
+    full_name: str | None = None
+    phone: str | None = None
+
+class UserResponse(BaseModel):
+    user_id: int
+    email: EmailStr
+    full_name: str | None = None
+    phone: str | None = None
 
 class Token(BaseModel):
     access_token: str
@@ -26,27 +37,9 @@ class Token(BaseModel):
 class TokenData(BaseModel):
     username: str | None = None
 
-def create_access_token(data: dict, expires_delta: timedelta | None = None):
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=15)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
-
-def get_user(username: str):
-    db = DatabaseConnection()
-    query = f"""
-    SELECT user_email, user_name, user_password 
-    FROM invest_ai.dim_user WHERE user_email = '{username}'
-    """
-    result = db.execute_query(query)
-    if result and "error" not in result and result[0]:
-        user = result[0]
-        return {"email": user[0], "username": user[1], "hashed_password": user[2]}
-    return None
+def encrypt_password(password: str) -> str:
+    """Encrypts a password."""
+    return fernet.encrypt(password.encode()).decode()
 
 def verify_password(plain_password: str, encrypted_password: str) -> bool:
     """Verifies a plain password against an encrypted one."""
@@ -57,6 +50,45 @@ def verify_password(plain_password: str, encrypted_password: str) -> bool:
         return plain_password == decrypted_password
     except Exception:
         return False
+
+def get_user(username: str):
+    db = DatabaseConnection()
+    query = "SELECT user_id, user_email, user_name, user_password, user_phone FROM invest_ai.dim_user WHERE user_email = %s"
+    result = db.execute_query(query, (username,))
+    if result and "error" not in result and result[0]:
+        user = result[0]
+        return {"user_id": user[0], "email": user[1], "username": user[2], "hashed_password": user[3], "phone": user[4]}
+    return None
+
+def create_user(user: UserCreate):
+    db = DatabaseConnection()
+    if get_user(user.email):
+        raise HTTPException(status_code=400, detail="Email already registered")
+
+    encrypted_password = encrypt_password(user.password)
+    query = """
+    INSERT INTO invest_ai.dim_user (user_email, user_password, user_name, user_phone)
+    VALUES (%s, %s, %s, %s)
+    RETURNING user_id, user_email, user_name, user_phone;
+    """
+    params = (user.email, encrypted_password, user.full_name, user.phone)
+    result = db.execute_query(query, params)
+    
+    if result and "error" not in result and result[0]:
+        new_user = result[0]
+        return UserResponse(user_id=new_user[0], email=new_user[1], full_name=new_user[2], phone=new_user[3])
+    
+    raise HTTPException(status_code=400, detail="Could not create user")
+
+def create_access_token(data: dict, expires_delta: timedelta | None = None):
+    to_encode = data.copy()
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
+    else:
+        expire = datetime.utcnow() + timedelta(minutes=15)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
 
 async def get_current_user(token: str = Depends(oauth2_scheme)):
     credentials_exception = HTTPException(
@@ -76,7 +108,3 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     if user is None:
         raise credentials_exception
     return user
-
-def encrypt_password(password: str) -> str:
-    """Encrypts a password."""
-    return fernet.encrypt(password.encode()).decode()
