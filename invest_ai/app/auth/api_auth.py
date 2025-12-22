@@ -82,6 +82,20 @@ def get_user(username: str):
     return None
 
 def create_user(user: UserCreate):
+    """
+    Create a new user record in the database.
+
+    This function encrypts the provided password, inserts the user into the
+    ``invest_ai.dim_user`` table, and returns a representation of the created user.
+
+    :param user: User creation data including email, plaintext password,
+        and optional full name and phone number.
+    :type user: UserCreate
+    :returns: The newly created user.
+    :rtype: UserResponse
+    :raises fastapi.HTTPException: With status code 400 if the email is already
+        registered or if the user could not be created in the database.
+    """
     db = DatabaseConnection()
     if get_user(user.email):
         raise HTTPException(status_code=400, detail="Email already registered")
