@@ -11,4 +11,8 @@ dependencies = [
     "pandas>=2.3.3",
     "psycopg2-binary>=2.9.11",
     "uvicorn>=0.38.0",
+    "python-dotenv>=1.0.1",
+    "pyjwt>=2.8.0",
+    "cryptography>=42.0.8",
+    "pydantic[email]>=2.12.3",
 ]

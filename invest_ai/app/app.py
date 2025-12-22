@@ -7,10 +7,56 @@ from app.process.prompts import (
     INVEST_CHATBOT_USER_PROMPT,
 )
 from app.process.llm import LLM
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 import uvicorn
 import os
+from datetime import timedelta
+from dotenv import load_dotenv
+
+from app.auth.api_auth import (
+    create_access_token,
+    get_current_user,
+    get_user,
+    verify_password,
+    create_user,
+    update_user_password,
+    UserCreate, 
+    UserPasswordUpdate,
+    UserResponse,
+    Token
+)
+
+load_dotenv()
+
+app = FastAPI()
+
+
+@app.post("/token", response_model=Token)
+async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):
+    user = get_user(form_data.username)
+    if not user or not verify_password(form_data.password, user["hashed_password"]):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    access_token_expires = timedelta(minutes=30)
+    access_token = create_access_token(
+        data={"sub": user["email"]}, expires_delta=access_token_expires
+    )
+    return {"access_token": access_token, "token_type": "bearer"}
+
+@app.post("/users", response_model=UserResponse)
+def register_user(user: UserCreate):
+    """Creates a new user."""
+    return create_user(user)
+
+@app.put("/users/password")
+def update_password(update_data: UserPasswordUpdate, current_user: dict = Depends(get_current_user)):
+    """Updates a user's password."""
+    return update_user_password(current_user["email"], update_data)
 
 def init_tools():
     return {
@@ -66,8 +112,6 @@ def init_tools():
         },
     }
 
-app = FastAPI()
-
 
 @app.get("/")
 async def root():
@@ -81,11 +125,14 @@ class ChatbotRequest(BaseModel):
 
 @app.post("/invest_ai_chat")
 async def invest_ai_chat(
-    request: ChatbotRequest
+    request: ChatbotRequest, current_user: dict = Depends(get_current_user)
 ) -> None:
     """
     Handles the user question by providing it to a chatbot
     """
+    if request.user_id != current_user["user_id"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
     try:
         available_tools = init_tools()
         llm = LLM(
