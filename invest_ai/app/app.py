@@ -136,7 +136,7 @@ async def invest_ai_chat(
     try:
         available_tools = init_tools()
         llm = LLM(
-            model_name="gemini/gemini-1.5-flash",
+            model_name="gemini/gemini-2.5-flash",
             api_key=os.getenv("GEMINI_API_KEY"),
             temperature=0.1,
             available_tools=available_tools,
