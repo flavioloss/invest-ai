@@ -15,4 +15,4 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22022
           known_hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
-          script: "cd ~/invest_ai && git pull && bash scripts/deploy-prod.sh"
+          script: "cd ~/invest-ai && git pull && cd ./invest_ai && bash scripts/deploy-prod.sh"
