@@ -183,7 +183,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
         if username is None:
             raise credentials_exception
         token_data = TokenData(username=username)
-    except jwt.PyJWTError:
+    except jwt.InvalidTokenError:
         raise credentials_exception
     user = get_user(username=token_data.username)
     if user is None:
