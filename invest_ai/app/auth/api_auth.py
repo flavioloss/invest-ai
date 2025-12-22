@@ -116,6 +116,22 @@ def create_user(user: UserCreate):
     raise HTTPException(status_code=400, detail="Could not create user")
 
 def update_user_password(user_email: str, update_data: UserPasswordUpdate):
+    """
+    Update the password for an existing user identified by email.
+
+    Args:
+        user_email (str): The email address of the user whose password will be updated.
+        update_data (UserPasswordUpdate): Object containing the new password value.
+
+    Returns:
+        dict: A dictionary with a success message under the ``"message"`` key
+        when the password is updated successfully.
+
+    Raises:
+        HTTPException: With status code 404 if the user is not found.
+        HTTPException: With status code 500 if an error occurs while updating
+            the password in the database.
+    """
     db = DatabaseConnection()
     user = get_user(user_email)
     if not user:
