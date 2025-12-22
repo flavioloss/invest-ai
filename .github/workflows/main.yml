@@ -1,28 +1,18 @@
-name: SSH Deployment
-
+name: Deploy to production
 on:
   push:
-    branches: [ master ]
-
+    branches:
+      - master
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Setup SSH
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-      
-      - name: Deploy via SSH
-        run: |
-          ssh -p 22022 root@69.6.221.92 'bash -s' << 'ENDSSH'
-            cd /path/to/app
-            git pull
-            systemctl restart myservice
-          ENDSSH
+      - name: Deploy to production
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22022
+          known_hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+          script: "cd ~/invest_ai && git pull && bash scripts/deploy-prod.sh"
