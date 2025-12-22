@@ -24,6 +24,9 @@ class UserCreate(BaseModel):
     full_name: str | None = None
     phone: str | None = None
 
+class UserPasswordUpdate(BaseModel):
+    new_password: str
+
 class UserResponse(BaseModel):
     user_id: int
     email: EmailStr
@@ -79,6 +82,22 @@ def create_user(user: UserCreate):
         return UserResponse(user_id=new_user[0], email=new_user[1], full_name=new_user[2], phone=new_user[3])
     
     raise HTTPException(status_code=400, detail="Could not create user")
+
+def update_user_password(user_email: str, update_data: UserPasswordUpdate):
+    db = DatabaseConnection()
+    user = get_user(user_email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    encrypted_password = encrypt_password(update_data.new_password)
+    query = "UPDATE invest_ai.dim_user SET user_password = %s WHERE user_email = %s"
+    params = (encrypted_password, user_email)
+    result = db.execute_query(query, params)
+
+    if result and "error" in result:
+        raise HTTPException(status_code=500, detail=f"Error updating password: {result['error']}")
+
+    return {"message": "Password updated successfully"}
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode = data.copy()

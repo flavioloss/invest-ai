@@ -21,7 +21,9 @@ from app.auth.api_auth import (
     get_user,
     verify_password,
     create_user,
+    update_user_password,
     UserCreate, 
+    UserPasswordUpdate,
     UserResponse,
     Token
 )
@@ -50,6 +52,11 @@ async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(
 def register_user(user: UserCreate):
     """Creates a new user."""
     return create_user(user)
+
+@app.put("/users/password")
+def update_password(update_data: UserPasswordUpdate, current_user: dict = Depends(get_current_user)):
+    """Updates a user's password."""
+    return update_user_password(current_user["email"], update_data)
 
 def init_tools():
     return {
