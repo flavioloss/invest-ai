@@ -7,7 +7,9 @@ import os
 from app.process.db_conn import DatabaseConnection
 from cryptography.fernet import Fernet
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "secret-key")
+SECRET_KEY = os.environ.get("SECRET_KEY")
+if not SECRET_KEY:
+    raise ValueError("SECRET_KEY environment variable not set.")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
