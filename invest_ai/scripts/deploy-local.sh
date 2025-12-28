@@ -1,2 +1,2 @@
 bash scripts/set-env.sh
-docker-compose up api --build -d
+docker-compose up --no-deps api --build -d

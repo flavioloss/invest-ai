@@ -3,6 +3,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     networks: null
+    depends_on: null
 
   postgres:
     networks: null
@@ -15,6 +16,9 @@ services:
   pgadmin:
     ports:
       - "127.0.0.1:5050:80"
+    networks: null
+
+  redis:
     networks: null
 
 networks: {}
