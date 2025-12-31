@@ -7,6 +7,7 @@ from app.process.prompts import (
     INVEST_CHATBOT_USER_PROMPT,
 )
 from app.process.llm import LLM
+from app.process.memory import insert_chat_history, get_chat_history
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
@@ -150,11 +151,17 @@ async def invest_ai_chat(
                 user_question=request.user_message
             )},
         ]
-        response = llm.complete_with_tools(
+
+        chat_history = get_chat_history(request.user_id)
+
+        response, messages = llm.complete_with_tools(
             messages=message,
             call_tools=available_tools,
             insert_tool_call_instruction=True,
+            chat_history=chat_history
         )
+
+        insert_chat_history(request.user_id, messages)
 
         if "error" in response:
             return {"error": f"Error in chatbot processing: {response['error']}"}

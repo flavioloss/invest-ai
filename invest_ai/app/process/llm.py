@@ -66,7 +66,7 @@ Available tools: {available_tools}
 
     def complete(
         self,
-        user_message: Union[str, List[Dict[str, str]]],
+        user_message: Union[str, List[Dict[str, str]]]
     ):
         """
         Generate a completion using the given model.
@@ -239,16 +239,35 @@ overall structure.""",
         else:
             return message
 
+    def format_chat_history(self, chat_history: List[Dict[str, str]]):
+        """Format chat history by removing system messages 
+        and ensuring proper end."""
+        if not chat_history:
+            return []
+
+        if chat_history[0]['role'] == 'system':
+            del chat_history[0]
+
+        if chat_history[-1]['role'] == 'user':
+            chat_history.append({
+                'assistant': "End of conversation."
+            })
+
+        return chat_history
+
     def complete_with_tools(
         self,
         messages: Union[str, List[Dict[str, str]]],
         call_tools: Dict[str, Any],
-        insert_tool_call_instruction: bool = False
+        insert_tool_call_instruction: bool = False,
+        chat_history: Optional[List[Dict[str, str]]] = [],
     ) -> Union[str, Any]:
         """Call the LLM with the given messages and tools."""
         self.available_tools = call_tools
         if isinstance(messages, str):
             messages = [{"role": "user", "content": messages}]
+
+        messages = self.format_chat_history(chat_history) + messages
 
         if insert_tool_call_instruction:
             if messages[0]["role"] != "system":
@@ -296,7 +315,7 @@ overall structure.""",
                 available_tools=self.available_tools,
             )
 
-        return response
+        return response, messages
 
     def handle_tools_call(
         self,
