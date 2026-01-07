@@ -7,13 +7,18 @@ from app.process.prompts import (
     INVEST_CHATBOT_USER_PROMPT,
 )
 from app.process.llm import LLM
-from app.process.memory import insert_chat_history, get_chat_history
+from app.process.memory import (
+    insert_chat_history, 
+    get_chat_history,
+    process_chat_history
+)
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 import uvicorn
 import os
 from datetime import timedelta
+import json
 from dotenv import load_dotenv
 
 from app.auth.api_auth import (
@@ -144,24 +149,44 @@ async def invest_ai_chat(
             verbose=True,
         )
 
-        message = [
-            {"role": "system", "content": INVEST_CHATBOT_SYSTEM_PROMPT},
-            {"role": "user", "content": INVEST_CHATBOT_USER_PROMPT.format(
-                user_id=request.user_id,
-                user_question=request.user_message
-            )},
-        ]
+        user_data = get_chat_history(user_id=request.user_id)
+        chat_history = json.loads(
+            user_data.get('chat_history', '[]')
+        )
 
-        chat_history = get_chat_history(request.user_id)
+        new_chat = True
+        if chat_history:
+            new_chat = False
 
-        response, messages = llm.complete_with_tools(
+        message = []
+        if new_chat:
+            message.append({"role": "system", "content": INVEST_CHATBOT_SYSTEM_PROMPT})
+
+        message.append({"role": "user", "content": INVEST_CHATBOT_USER_PROMPT.format(
+            user_id=request.user_id,
+            user_question=request.user_message
+        )})
+
+        response = llm.complete_with_tools(
             messages=message,
             call_tools=available_tools,
-            insert_tool_call_instruction=True,
+            insert_tool_call_instruction=new_chat,
             chat_history=chat_history
         )
 
-        insert_chat_history(request.user_id, messages)
+        processed_chat_history = process_chat_history(
+            chat_history=chat_history,
+            new_chat=new_chat,
+            chat_messages=llm.messages,
+            user_message=request.user_message,
+            llm_response=response['message']
+        )
+
+        insert_chat_history(
+            user_id=request.user_id, 
+            chat_history=processed_chat_history,
+            new_chat=new_chat
+        )
 
         if "error" in response:
             return {"error": f"Error in chatbot processing: {response['error']}"}
