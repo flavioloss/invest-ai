@@ -160,7 +160,7 @@ async def invest_ai_chat(
         )
 
         new_chat = True
-        if chat_history:
+        if chat_history and request.use_memory:
             new_chat = False
 
         message = []
@@ -176,8 +176,7 @@ async def invest_ai_chat(
             messages=message,
             call_tools=available_tools,
             insert_tool_call_instruction=new_chat,
-            chat_history=chat_history,
-            use_memory=request.use_memory
+            chat_history=chat_history
         )
 
         processed_chat_history = process_chat_history(
