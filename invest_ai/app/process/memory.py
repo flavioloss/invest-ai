@@ -21,6 +21,49 @@ def process_chat_history(
         llm_response: str = None,
         memory_window: int = 5
 ):
+    """
+    Process and normalize a chat history for a given user interaction.
+
+    Depending on whether this is a new chat or a continuation, this function
+    filters out tool-related system messages, normalizes certain user
+    messages, appends an assistant closing message when appropriate, and then
+    returns either the full conversation or a truncated window of it.
+
+    Parameters
+    ----------
+    chat_history : List[Dict[str, str]]
+        The current persisted chat history, which will be extended and
+        possibly truncated before being returned. Each entry is expected to
+        have at least ``"role"`` and ``"content"`` keys.
+    new_chat : bool
+        Indicates whether this call corresponds to initializing a new chat
+        from an existing list of messages (``chat_messages``) or appending a
+        single user/assistant exchange to an existing history.
+    chat_messages : List[Dict[str, str]], optional
+        List of raw messages for a new chat session. Only used when
+        ``new_chat`` is ``True``. Tool output and tool-calling messages are
+        filtered out, and special user messages containing metadata are
+        normalized before being added to ``chat_history``.
+    user_message : str, optional
+        The latest user message to append when ``new_chat`` is ``False``.
+    llm_response : str, optional
+        The assistant response corresponding to ``user_message``. If not
+        provided when ``new_chat`` is ``False``, a default closing message
+        of ``"End of this conversation"`` is used.
+    memory_window : int, optional
+        The maximum number of most recent messages (excluding the very first
+        message in the history) to retain when returning the processed
+        history. If the total number of messages exceeds ``memory_window``,
+        the function returns a list consisting of the first message in
+        ``chat_history`` plus the last ``memory_window`` messages; otherwise,
+        the full ``chat_history`` is returned.
+
+    Returns
+    -------
+    List[Dict[str, str]]
+        The processed chat history after applying filtering, normalization,
+        and optional truncation based on ``memory_window``.
+    """
     if new_chat:
 
         for message in chat_messages:
