@@ -245,6 +245,7 @@ overall structure.""",
         call_tools: Dict[str, Any],
         insert_tool_call_instruction: bool = False,
         chat_history: List[Dict[str, str]] = [],
+        use_memory: bool = True,
     ) -> Union[str, Any]:
         """Call the LLM with the given messages and tools."""
         self.available_tools = call_tools
@@ -252,7 +253,8 @@ overall structure.""",
         if isinstance(self.messages, str):
             self.messages = [{"role": "user", "content": self.messages}]
 
-        self.messages = chat_history + self.messages
+        if use_memory:
+            self.messages = chat_history + self.messages
 
         if insert_tool_call_instruction:
             if self.messages[0]["role"] != "system":

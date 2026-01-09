@@ -127,6 +127,11 @@ async def root():
 class ChatbotRequest(BaseModel):
     user_id: int
     user_message: str
+    use_memory: bool = True
+
+
+class UserRequest(BaseModel):
+    user_id: int
 
 
 @app.post("/invest_ai_chat")
@@ -171,7 +176,8 @@ async def invest_ai_chat(
             messages=message,
             call_tools=available_tools,
             insert_tool_call_instruction=new_chat,
-            chat_history=chat_history
+            chat_history=chat_history,
+            use_memory=request.use_memory
         )
 
         processed_chat_history = process_chat_history(
@@ -195,6 +201,27 @@ async def invest_ai_chat(
 
     except Exception as e:
         return {"error": f"Exception in chatbot processing: {e}"}
+
+
+@app.post("/clear_user_chat_history")
+async def clear_user_chat_history(
+    request: UserRequest, current_user: dict = Depends(get_current_user)
+) -> None:
+    """
+    Clears the chat history for a given user.
+    """
+    if request.user_id != current_user["user_id"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    try:
+        insert_chat_history(
+            user_id=request.user_id, 
+            chat_history=[],
+            new_chat=True
+        )
+        return {"message": "Chat history cleared successfully."}
+    except Exception as e:
+        return {"error": f"Exception in clearing chat history: {e}"}
 
 
 if __name__ == "__main__":
