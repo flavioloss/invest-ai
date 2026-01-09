@@ -179,19 +179,21 @@ async def invest_ai_chat(
             chat_history=chat_history
         )
 
-        processed_chat_history = process_chat_history(
-            chat_history=chat_history,
-            new_chat=new_chat,
-            chat_messages=llm.messages,
-            user_message=request.user_message,
-            llm_response=response['message']
-        )
+        if request.use_memory:
 
-        insert_chat_history(
-            user_id=request.user_id, 
-            chat_history=processed_chat_history,
-            new_chat=new_chat
-        )
+            processed_chat_history = process_chat_history(
+                chat_history=chat_history,
+                new_chat=new_chat,
+                chat_messages=llm.messages,
+                user_message=request.user_message,
+                llm_response=response['message']
+            )
+
+            insert_chat_history(
+                user_id=request.user_id, 
+                chat_history=processed_chat_history,
+                new_chat=new_chat
+            )
 
         if "error" in response:
             return {"error": f"Error in chatbot processing: {response['error']}"}
