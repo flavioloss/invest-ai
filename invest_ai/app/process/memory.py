@@ -5,18 +5,23 @@ from datetime import datetime
 import json
 
 
-r = redis.Redis(
-    host=os.getenv("REDIS_HOST"),
-    port=os.getenv("REDIS_PORT"),
-    password=os.getenv("REDIS_PASSWORD"),
-    decode_responses=True
-)
+def init_redis():
+    try:
+        return redis.Redis(
+            host=os.getenv("REDIS_HOST"),
+            port=int(os.getenv("REDIS_PORT")),
+            password=os.getenv("REDIS_PASSWORD"),
+            decode_responses=True
+        )
+
+    except redis.RedisError as e:
+        raise ConnectionError(f"Error connecting to Redis: {e}")
 
 
 def process_chat_history(
         chat_history: List[Dict[str, str]],
         new_chat: bool,
-        chat_messages: List[Dict[str, str]] = [],
+        chat_messages: List[Dict[str, str]] = None,
         user_message: str = None,
         llm_response: str = None,
         memory_window: int = 5
@@ -64,6 +69,9 @@ def process_chat_history(
         The processed chat history after applying filtering, normalization,
         and optional truncation based on ``memory_window``.
     """
+    if chat_messages is None:
+        chat_messages = []
+
     if new_chat:
 
         for message in chat_messages:
@@ -95,7 +103,8 @@ def process_chat_history(
         ]
 
     if len(chat_history) > memory_window:
-        return [chat_history[0]] + chat_history[-memory_window:]
+        tail_count = memory_window - 1
+        return [chat_history[0]] + chat_history[-tail_count:]
 
     else:
         return chat_history
@@ -105,7 +114,8 @@ def insert_chat_history(
     user_id: int, 
     chat_history: List[Dict[str, str]],
     new_chat: bool = True
-) -> None:
+) -> Dict[str, str]:
+    r = init_redis()
     hdb_id = f'chat-history-user-{user_id}'
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -133,13 +143,14 @@ def insert_chat_history(
 
 
 def get_chat_history(user_id: int) -> Dict:
+    r = init_redis()
     hdb_id = f'chat-history-user-{user_id}'
     with r.pipeline() as pipe:
         try:
             pipe.hgetall(hdb_id)
             result = pipe.execute()[0]
             return result
-        except redis.WatchError as e:
+        except (redis.RedisError, ConnectionError) as e:
             return {
                 "error": f"Error executing query: {e}"
             }

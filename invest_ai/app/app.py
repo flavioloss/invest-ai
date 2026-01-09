@@ -12,15 +12,6 @@ from app.process.memory import (
     get_chat_history,
     process_chat_history
 )
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel
-import uvicorn
-import os
-from datetime import timedelta
-import json
-from dotenv import load_dotenv
-
 from app.auth.api_auth import (
     create_access_token,
     get_current_user,
@@ -33,6 +24,15 @@ from app.auth.api_auth import (
     UserResponse,
     Token
 )
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel
+import uvicorn
+import os
+from datetime import timedelta
+import json
+from dotenv import load_dotenv
+from typing import Dict
 
 load_dotenv()
 
@@ -137,7 +137,7 @@ class UserRequest(BaseModel):
 @app.post("/invest_ai_chat")
 async def invest_ai_chat(
     request: ChatbotRequest, current_user: dict = Depends(get_current_user)
-) -> None:
+) -> Dict[str, str]:
     """
     Handles the user question by providing it to a chatbot
     """
@@ -155,9 +155,15 @@ async def invest_ai_chat(
         )
 
         user_data = get_chat_history(user_id=request.user_id)
-        chat_history = json.loads(
-            user_data.get('chat_history', '[]')
-        )
+        if isinstance(user_data, dict) and "error" in user_data:
+            return {"error": f"Error retrieving chat history: {user_data['error']}"}
+
+        raw_chat_history = user_data.get('chat_history', '[]')
+        try:
+            chat_history = json.loads(raw_chat_history)
+
+        except json.JSONDecodeError:
+            chat_history = []
 
         new_chat = True
         if chat_history:
@@ -193,11 +199,14 @@ async def invest_ai_chat(
                 llm_response=response['message']
             )
 
-            insert_chat_history(
+            insert_result = insert_chat_history(
                 user_id=request.user_id, 
                 chat_history=processed_chat_history,
                 new_chat=new_chat
             )
+
+            if isinstance(insert_result, dict) and "error" in insert_result:
+                return {"error": f"Error saving chat history: {insert_result['error']}"}
 
         if "error" in response:
             return {"error": f"Error in chatbot processing: {response['error']}"}
@@ -211,7 +220,7 @@ async def invest_ai_chat(
 @app.post("/clear_user_chat_history")
 async def clear_user_chat_history(
     request: UserRequest, current_user: dict = Depends(get_current_user)
-) -> None:
+) -> Dict[str, str]:
     """
     Clears the chat history for a given user.
     """
