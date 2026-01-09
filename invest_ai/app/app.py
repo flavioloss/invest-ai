@@ -160,8 +160,12 @@ async def invest_ai_chat(
         )
 
         new_chat = True
-        if chat_history and request.use_memory:
+        if chat_history:
             new_chat = False
+
+        if not request.use_memory:
+            chat_history = []
+            new_chat = True
 
         message = []
         if new_chat:
