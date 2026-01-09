@@ -246,7 +246,31 @@ overall structure.""",
         insert_tool_call_instruction: bool = False,
         chat_history: List[Dict[str, str]] = []
     ) -> Union[str, Any]:
-        """Call the LLM with the given messages and tools."""
+        """
+        Call the LLM with the given messages and tools.
+
+        Parameters
+        ----------
+        messages : Union[str, List[Dict[str, str]]]
+            The current user request or a list of chat messages. If a string is
+            provided, it is wrapped as a single user message:
+            {"role": "user", "content": messages}.
+        call_tools : Dict[str, Any]
+            Mapping of tool names to tool callables or tool metadata that the
+            model is allowed to invoke.
+        insert_tool_call_instruction : bool, optional
+            If True, a system message describing how to call tools is inserted
+            at the start of the messages.
+        chat_history : List[Dict[str, str]], optional
+            Prior conversation messages to prepend to the current request.
+            Each item should be a dict with at least:
+                {
+                    "role": "system" | "user" | "assistant",
+                    "content": "<message text>"
+                }
+            The list is concatenated before `messages` so the model can use
+            the full conversation context when generating a response.
+        """
         self.available_tools = call_tools
         self.messages = messages
         if isinstance(self.messages, str):
