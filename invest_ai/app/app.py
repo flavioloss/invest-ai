@@ -32,7 +32,7 @@ import os
 from datetime import timedelta
 import json
 from dotenv import load_dotenv
-from typing import Dict
+from typing import Dict, Union
 
 load_dotenv()
 
@@ -137,7 +137,7 @@ class UserRequest(BaseModel):
 @app.post("/invest_ai_chat")
 async def invest_ai_chat(
     request: ChatbotRequest, current_user: dict = Depends(get_current_user)
-) -> Dict[str, str]:
+) -> Union[str, Dict[str, str]]:
     """
     Handles the user question by providing it to a chatbot
     """
@@ -209,12 +209,12 @@ async def invest_ai_chat(
                 return {"error": f"Error saving chat history: {insert_result['error']}"}
 
         if "error" in response:
-            return {"error": f"Error in chatbot processing: {response['error']}"}
+            return {"error": f"Error in response generation: {response['error']}"}
 
         return response["message"]
 
     except Exception as e:
-        return {"error": f"Exception in chatbot processing: {e}"}
+        return {"error": f"Exception in api processing: {e}"}
 
 
 @app.post("/clear_user_chat_history")
