@@ -7,14 +7,11 @@ from app.process.prompts import (
     INVEST_CHATBOT_USER_PROMPT,
 )
 from app.process.llm import LLM
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel
-import uvicorn
-import os
-from datetime import timedelta
-from dotenv import load_dotenv
-
+from app.process.memory import (
+    insert_chat_history, 
+    get_chat_history,
+    process_chat_history
+)
 from app.auth.api_auth import (
     create_access_token,
     get_current_user,
@@ -27,6 +24,15 @@ from app.auth.api_auth import (
     UserResponse,
     Token
 )
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel
+import uvicorn
+import os
+from datetime import timedelta
+import json
+from dotenv import load_dotenv
+from typing import Dict, Union
 
 load_dotenv()
 
@@ -121,12 +127,17 @@ async def root():
 class ChatbotRequest(BaseModel):
     user_id: int
     user_message: str
+    use_memory: bool = True
+
+
+class UserRequest(BaseModel):
+    user_id: int
 
 
 @app.post("/invest_ai_chat")
 async def invest_ai_chat(
     request: ChatbotRequest, current_user: dict = Depends(get_current_user)
-) -> None:
+) -> Union[str, Dict[str, str]]:
     """
     Handles the user question by providing it to a chatbot
     """
@@ -143,26 +154,88 @@ async def invest_ai_chat(
             verbose=True,
         )
 
-        message = [
-            {"role": "system", "content": INVEST_CHATBOT_SYSTEM_PROMPT},
-            {"role": "user", "content": INVEST_CHATBOT_USER_PROMPT.format(
-                user_id=request.user_id,
-                user_question=request.user_message
-            )},
-        ]
+        user_data = get_chat_history(user_id=request.user_id)
+        if isinstance(user_data, dict) and "error" in user_data:
+            return {"error": f"Error retrieving chat history: {user_data['error']}"}
+
+        raw_chat_history = user_data.get('chat_history', '[]')
+        try:
+            chat_history = json.loads(raw_chat_history)
+
+        except json.JSONDecodeError:
+            chat_history = []
+
+        new_chat = True
+        if chat_history:
+            new_chat = False
+
+        if not request.use_memory:
+            chat_history = []
+            new_chat = True
+
+        message = []
+        if new_chat:
+            message.append({"role": "system", "content": INVEST_CHATBOT_SYSTEM_PROMPT})
+
+        message.append({"role": "user", "content": INVEST_CHATBOT_USER_PROMPT.format(
+            user_id=request.user_id,
+            user_question=request.user_message
+        )})
+
         response = llm.complete_with_tools(
             messages=message,
             call_tools=available_tools,
-            insert_tool_call_instruction=True,
+            insert_tool_call_instruction=new_chat,
+            chat_history=chat_history
         )
 
+        if request.use_memory:
+
+            processed_chat_history = process_chat_history(
+                chat_history=chat_history,
+                new_chat=new_chat,
+                chat_messages=llm.messages,
+                user_message=request.user_message,
+                llm_response=response['message']
+            )
+
+            insert_result = insert_chat_history(
+                user_id=request.user_id, 
+                chat_history=processed_chat_history,
+                new_chat=new_chat
+            )
+
+            if isinstance(insert_result, dict) and "error" in insert_result:
+                return {"error": f"Error saving chat history: {insert_result['error']}"}
+
         if "error" in response:
-            return {"error": f"Error in chatbot processing: {response['error']}"}
+            return {"error": f"Error in response generation: {response['error']}"}
 
         return response["message"]
 
     except Exception as e:
-        return {"error": f"Exception in chatbot processing: {e}"}
+        return {"error": f"Exception in api processing: {e}"}
+
+
+@app.post("/clear_user_chat_history")
+async def clear_user_chat_history(
+    request: UserRequest, current_user: dict = Depends(get_current_user)
+) -> Dict[str, str]:
+    """
+    Clears the chat history for a given user.
+    """
+    if request.user_id != current_user["user_id"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    try:
+        insert_chat_history(
+            user_id=request.user_id, 
+            chat_history=[],
+            new_chat=True
+        )
+        return {"message": "Chat history cleared successfully."}
+    except Exception as e:
+        return {"error": f"Exception in clearing chat history: {e}"}
 
 
 if __name__ == "__main__":

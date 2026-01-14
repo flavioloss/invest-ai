@@ -66,7 +66,7 @@ Available tools: {available_tools}
 
     def complete(
         self,
-        user_message: Union[str, List[Dict[str, str]]],
+        user_message: Union[str, List[Dict[str, str]]]
     ):
         """
         Generate a completion using the given model.
@@ -243,27 +243,55 @@ overall structure.""",
         self,
         messages: Union[str, List[Dict[str, str]]],
         call_tools: Dict[str, Any],
-        insert_tool_call_instruction: bool = False
+        insert_tool_call_instruction: bool = False,
+        chat_history: List[Dict[str, str]] = []
     ) -> Union[str, Any]:
-        """Call the LLM with the given messages and tools."""
+        """
+        Call the LLM with the given messages and tools.
+
+        Parameters
+        ----------
+        messages : Union[str, List[Dict[str, str]]]
+            The current user request or a list of chat messages. If a string is
+            provided, it is wrapped as a single user message:
+            {"role": "user", "content": messages}.
+        call_tools : Dict[str, Any]
+            Mapping of tool names to tool callables or tool metadata that the
+            model is allowed to invoke.
+        insert_tool_call_instruction : bool, optional
+            If True, a system message describing how to call tools is inserted
+            at the start of the messages.
+        chat_history : List[Dict[str, str]], optional
+            Prior conversation messages to prepend to the current request.
+            Each item should be a dict with at least:
+                {
+                    "role": "system" | "user" | "assistant",
+                    "content": "<message text>"
+                }
+            The list is concatenated before `messages` so the model can use
+            the full conversation context when generating a response.
+        """
         self.available_tools = call_tools
-        if isinstance(messages, str):
-            messages = [{"role": "user", "content": messages}]
+        self.messages = messages
+        if isinstance(self.messages, str):
+            self.messages = [{"role": "user", "content": self.messages}]
+
+        self.messages = chat_history + self.messages
 
         if insert_tool_call_instruction:
-            if messages[0]["role"] != "system":
-                messages.insert(0, {
+            if self.messages[0]["role"] != "system":
+                self.messages.insert(0, {
                     "role": "system",
                     "content": self.tool_system_prompt.format(
                         available_tools=call_tools
                     )
                 })
             else:
-                messages[0]["content"] += self.tool_system_prompt.format(
+                self.messages[0]["content"] += self.tool_system_prompt.format(
                     available_tools=call_tools
                 )
 
-        response = self.complete(messages)
+        response = self.complete(self.messages)
         if "error" in response:
             return response
         message = response["message"]
@@ -292,16 +320,21 @@ overall structure.""",
 
             return self.handle_tools_call(
                 tool_calls=message_tool,
-                messages=messages,
-                available_tools=self.available_tools,
+                available_tools=self.available_tools
             )
 
+        self.messages.append(
+            {
+                "role": "assistant",
+                "content": response["message"]
+            }
+        )
         return response
+
 
     def handle_tools_call(
         self,
         tool_calls: List[Dict[str, Any]],
-        messages: List[Dict[str, str]],
         available_tools: Dict[str, Any],
     ) -> Union[str, Any]:
         """Handle tool calling with proper message flow."""
@@ -331,18 +364,18 @@ overall structure.""",
             else:
                 tools_outputs[tool_name] = "Tool not available."
 
-        messages.append(
+        self.messages.append(
             {
                 "role": "assistant",
-                "content": f"Calling tools: {json.dumps(tool_calls)}"
+                "content": f"### Calling tools: {json.dumps(tool_calls)}"
             }
         )
-        messages.append(
+        self.messages.append(
             {
                 "role": "user",
-                "content": "Tools Outputs: " + json.dumps(tools_outputs)
+                "content": "### Tools Outputs: " + json.dumps(tools_outputs)
             }
         )
         return self.complete_with_tools(
-            messages, call_tools=self.available_tools
+            self.messages, call_tools=self.available_tools
         )
