@@ -4,12 +4,12 @@ from contextlib import AsyncExitStack
 
 import nest_asyncio
 from dotenv import load_dotenv
-from invest_ai.app.process.llm import LLM
-from invest_ai.app.process.prompts import (
+from app.process.llm import LLM
+from app.process.prompts import (
     INVEST_VALUE_SYSTEM_PROMPT,
     INVEST_VALUE_USER_PROMPT,
 )
-from invest_ai.app.process.tools import (
+from app.process.tools import (
     update_investments,
     get_investment_allocation,
     execute_investments,
