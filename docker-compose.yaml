@@ -27,7 +27,7 @@ services:
     image: api
     build:
       context: .
-      dockerfile: .docker/mcp-app.dockerfile
+      dockerfile: .docker/invest-ai.dockerfile
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
       - POSTGRES_HOST=${POSTGRES_HOST}

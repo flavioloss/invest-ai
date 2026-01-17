@@ -17,8 +17,8 @@ jobs:
           username: ${{ secrets.USERNAME }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22022
-          source: "invest_ai/" 
-          target: "~/invest-ai/invest_ai"
+          source: "./" 
+          target: "~/invest-ai"
 
       - name: Execute deployment script
         uses: appleboy/ssh-action@master
@@ -28,4 +28,4 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22022
           known_hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
-          script: "cd ~/invest-ai/invest_ai && bash scripts/deploy-prod.sh"
+          script: "cd ~/invest-ai && bash scripts/deploy-prod.sh"
