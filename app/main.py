@@ -1,6 +1,7 @@
 from app.process.tools import (
     get_investment_allocation,
     execute_investments,
+    update_investments
 )
 from app.process.prompts import (
     INVEST_CHATBOT_SYSTEM_PROMPT,
@@ -215,6 +216,20 @@ async def invest_ai_chat(
 
     except Exception as e:
         return {"error": f"Exception in api processing: {e}"}
+
+
+@app.post("/update_user_investments")
+async def update_user_investments(
+    request: UserRequest, current_user: dict = Depends(get_current_user)
+):
+    if request.user_id != current_user["user_id"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    try:
+        update_investments(user_id=request.user_id)
+        return {"message": "User investments updated successfully."}
+    except Exception as e:
+        return {"error": f"Exception in updating user investments: {e}"}
 
 
 @app.post("/clear_user_chat_history")

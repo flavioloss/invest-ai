@@ -59,10 +59,14 @@ CREATE TABLE invest_ai.fact_allocation (
 );
 
 
-INSERT INTO invest_ai.dim_user (
-    user_email, user_name, user_phone, user_password, investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience
-  ) VALUES
-    ('flavioploss@gmail.com', 'flavioloss', '+5527992991265', '1234', 'Moderate', 'Retirement savings', 'Long-term', 'Medium', 'Intermediate');
+UPDATE invest_ai.dim_user
+SET
+    investor_profile = 'Moderate',
+    investment_goals = 'Retirement savings',
+    time_horizon = 'Long-term',
+    risk_tolerance = 'Medium',
+    investment_experience = 'Intermediate'
+WHERE user_email = 'flavioploss@gmail.com';
 
 INSERT INTO invest_ai.fact_distribution (
     user_id, investment_type, current_alloc, desired_alloc, investment_value
