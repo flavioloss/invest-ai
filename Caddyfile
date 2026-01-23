@@ -1,4 +1,4 @@
-meuroboinvestidor.com.br {
+app.meuroboinvestidor.com.br {
     reverse_proxy frontend:3000
 }
 
