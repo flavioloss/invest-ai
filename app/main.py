@@ -41,7 +41,7 @@ load_dotenv()
 app = FastAPI()
 
 # CORS Middleware
-origins = ["*"]
+origins = ["http://meuroboinvestidor.com.br", "https://meuroboinvestidor.com.br"]
 
 app.add_middleware(
     CORSMiddleware,
