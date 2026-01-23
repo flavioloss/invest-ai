@@ -1,3 +1,7 @@
+meuroboinvestidor.com.br {
+    reverse_proxy frontend:3000
+}
+
 api.meuroboinvestidor.com.br {
     reverse_proxy api:8000
 }
