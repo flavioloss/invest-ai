@@ -8,10 +8,12 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setSuccess("");
 
     const formData = new URLSearchParams();
     formData.append("username", email);
@@ -33,8 +35,11 @@ export default function LoginPage() {
       const data = await response.json();
       // Store the token securely (e.g., in localStorage or a cookie)
       localStorage.setItem("token", data.access_token);
-      // Redirect to a protected route
-      window.location.href = "/";
+      setSuccess("Login successful! Redirecting...");
+      setTimeout(() => {
+        // Redirect to a protected route
+        window.location.href = "/";
+      }, 3000);
     } catch (error) {
       setError("Invalid email or password");
     }
@@ -82,6 +87,7 @@ export default function LoginPage() {
             />
           </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
+          {success && <p className="text-sm text-green-600">{success}</p>}
           <div>
             <button
               type="submit"
