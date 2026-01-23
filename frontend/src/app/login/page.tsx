@@ -38,7 +38,7 @@ export default function LoginPage() {
       setSuccess("Login successful! Redirecting...");
       setTimeout(() => {
         // Redirect to a protected route
-        window.location.href = "/";
+        window.location.href = "/chat";
       }, 3000);
     } catch (error) {
       setError("Invalid email or password");

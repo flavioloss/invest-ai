@@ -67,6 +67,10 @@ async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(
     )
     return {"access_token": access_token, "token_type": "bearer"}
 
+@app.get("/users/me", response_model=UserResponse)
+async def read_users_me(current_user: dict = Depends(get_current_user)):
+    return current_user
+
 @app.post("/users", response_model=UserResponse)
 def register_user(user: UserCreate):
     """Creates a new user."""
