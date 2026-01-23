@@ -1,6 +1,11 @@
 volumes: null
 
 services:
+  frontend:
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: null
+
   api:
     ports:
       - "127.0.0.1:8000:8000"
