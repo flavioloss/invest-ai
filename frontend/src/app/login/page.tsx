@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import getApiUrl from "../../utils/api";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -20,7 +21,7 @@ export default function LoginPage() {
     formData.append("password", password);
 
     try {
-      const response = await fetch("http://api.meuroboinvestidor.com.br/token", {
+      const response = await fetch(`${getApiUrl()}/token`, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",

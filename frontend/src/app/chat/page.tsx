@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import getApiUrl from "../../utils/api";
 
 interface Message {
   text: string;
@@ -23,7 +24,7 @@ export default function ChatPage() {
           return;
         }
 
-        const response = await fetch("http://api.meuroboinvestidor.com.br/users/me", {
+        const response = await fetch(`${getApiUrl()}/users/me`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
@@ -54,7 +55,7 @@ export default function ChatPage() {
     setInput("");
 
     try {
-      const response = await fetch("http://api.meuroboinvestidor.com.br/invest_ai_chat", {
+      const response = await fetch(`${getApiUrl()}/invest_ai_chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

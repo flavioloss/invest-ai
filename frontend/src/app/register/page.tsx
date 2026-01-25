@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import getApiUrl from "../../utils/api";
 
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
@@ -17,7 +18,7 @@ export default function RegisterPage() {
     setSuccess("");
 
     try {
-      const response = await fetch("http://api.meuroboinvestidor.com.br/users", {
+      const response = await fetch(`${getApiUrl()}/users`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
