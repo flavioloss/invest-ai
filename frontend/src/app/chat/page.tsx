@@ -3,6 +3,7 @@
 
 import { useState, useEffect } from "react";
 import getApiUrl from "../../utils/api";
+import Image from "next/image";
 
 interface Message {
   text: string;
@@ -95,8 +96,20 @@ export default function ChatPage() {
         {messages.map((msg, index) => (
           <div
             key={index}
-            className={`p-2 my-2 rounded-lg ${msg.isUser ? 'bg-blue-500 text-white self-end' : 'bg-gray-300 text-gray-900 self-start'}`}>
-            {msg.text}
+            className={`flex items-start my-2 ${msg.isUser ? 'justify-end' : 'justify-start'}`}>
+            {!msg.isUser && (
+                <Image
+                    src="/investai_logo_chat.png"
+                    alt="Assistant"
+                    width={40}
+                    height={40}
+                    className="mr-2"
+                />
+            )}
+            <div
+              className={`p-2 rounded-lg ${msg.isUser ? 'bg-blue-500 text-white self-end' : 'bg-gray-300 text-gray-900 self-start'}`}>
+              {msg.text}
+            </div>
           </div>
         ))}
         {error && <p className="text-sm text-red-600">{error}</p>}

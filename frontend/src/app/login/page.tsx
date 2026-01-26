@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -6,7 +6,7 @@ import Image from "next/image";
 import getApiUrl from "../../utils/api";
 
 // Define the Toast component here or in a separate file
-const Toast = ({ message, duration, onDismiss }) => {
+const Toast = ({ message, duration, onDismiss }: { message: string, duration: number, onDismiss: () => void }) => {
   useEffect(() => {
     const timer = setTimeout(() => {
       onDismiss();
