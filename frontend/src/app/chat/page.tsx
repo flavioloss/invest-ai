@@ -5,6 +5,14 @@ import { useState, useEffect } from "react";
 import getApiUrl from "../../utils/api";
 import Image from "next/image";
 
+// Simple User icon component
+const UserIcon = ({ onClick }: { onClick: () => void }) => (
+  <svg onClick={onClick} className="w-8 h-8 text-gray-600 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+  </svg>
+);
+
+
 interface Message {
   text: string;
   isUser: boolean;
@@ -15,7 +23,9 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [userId, setUserId] = useState<number | null>(null);
+  const [userEmail, setUserEmail] = useState<string>("");
   const [streamingMessage, setStreamingMessage] = useState<string>("");
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -38,6 +48,7 @@ export default function ChatPage() {
 
         const data = await response.json();
         setUserId(data.user_id);
+        setUserEmail(data.email);
       } catch (error: any) {
         setError(error.message);
         window.location.href = "/login";
@@ -46,6 +57,11 @@ export default function ChatPage() {
 
     fetchUser();
   }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    window.location.href = "/login";
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,17 +92,18 @@ export default function ChatPage() {
       }
 
       const data = await response.json();
-      if (typeof data === 'string') {
+      if (typeof data === \'string\') {
         let streamedText = "";
         const interval = setInterval(() => {
-          streamedText += data[streamedText.length];
-          setStreamingMessage(streamedText);
-          if (streamedText.length === data.length) {
+          if(streamedText.length < data.length) {
+            streamedText += data[streamedText.length];
+            setStreamingMessage(streamedText);
+          } else {
             clearInterval(interval);
             setMessages([...newMessages, { text: data, isUser: false }]);
             setStreamingMessage("");
           }
-        }, 50);
+        }, 20);
       } else if (data.error) {
         setError(data.error);
       } else {
@@ -99,13 +116,29 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
-      <div className="w-full max-w-2xl p-4 bg-white rounded-lg shadow-md">
-        <div className="flex-grow h-96 p-4 overflow-y-auto">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 relative">
+      {isSidebarOpen && (
+        <div className="absolute top-4 right-4 w-64 bg-white p-4 rounded-lg shadow-lg z-10">
+          <p className="font-bold text-gray-800">User Profile</p>
+          <p className="text-sm text-gray-600 mb-4">{userEmail}</p>
+          <button
+            onClick={handleLogout}
+            className="w-full px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
+          >
+            Logout
+          </button>
+        </div>
+      )}
+      <div className="w-full max-w-4xl p-4 bg-white rounded-lg shadow-md">
+        <div className="flex justify-between items-center mb-4">
+            <h1 className="text-2xl font-bold text-gray-900">InvestAI Chat</h1>
+            <UserIcon onClick={() => setIsSidebarOpen(!isSidebarOpen)} />
+        </div>
+        <div className="flex-grow h-[700px] p-4 overflow-y-auto">
           {messages.map((msg, index) => (
             <div
               key={index}
-              className={`flex items-start my-2 ${msg.isUser ? 'justify-end' : 'justify-start'}`}>
+              className={`flex items-start my-2 ${msg.isUser ? \'justify-end\' : \'justify-start\'}`}>
               {!msg.isUser && (
                   <Image
                       src="/investai_logo_chat.png"
@@ -116,10 +149,10 @@ export default function ChatPage() {
                   />
               )}
               <div>
-                <p className={`font-bold ${msg.isUser ? 'text-right' : 'text-left'}`}>{msg.isUser ? 'You' : 'Assistant'}</p>
+                <p className={`font-bold ${msg.isUser ? \'text-right\' : \'text-left\'}`}>{msg.isUser ? \'You\' : \'Assistant\'}</p>
                 <div
-                  className={`p-3 rounded-2xl ${msg.isUser ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-900'}`}>
-                  {msg.text}
+                  className={`p-3 rounded-2xl ${msg.isUser ? \'bg-blue-500 text-white\' : \'bg-gray-200 text-gray-900\'}`}>\
+                  {msg.text}\
                 </div>
               </div>
             </div>
@@ -141,7 +174,7 @@ export default function ChatPage() {
               </div>
             </div>
           )}
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-red-600">{error}</p>}\
         </div>
         <form onSubmit={handleSubmit} className="flex p-4 bg-white border-t">
           <input

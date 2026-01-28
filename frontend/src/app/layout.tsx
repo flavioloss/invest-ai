@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: "InvestAI",
   description: "Your personal financial assistant",
   icons: {
-    icon: "/investai_logo.png",
+    icon: "/investai_logo_chat.png",
   },
 };
 
