@@ -44,7 +44,9 @@ app = FastAPI()
 origins = [
     "http://meuroboinvestidor.com.br",
     "https://meuroboinvestidor.com.br",
-    "https://app.meuroboinvestidor.com.br"
+    "https://app.meuroboinvestidor.com.br",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000"
 ]
 
 app.add_middleware(
