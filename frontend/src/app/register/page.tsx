@@ -2,6 +2,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
 import getApiUrl from "../../utils/api";
 
 export default function RegisterPage() {
@@ -46,9 +48,17 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
+        <div className="flex justify-center mb-8">
+            <Image
+            src="/investai_logo.png"
+            alt="InvestAI Logo"
+            width={150}
+            height={150}
+            />
+        </div>
       <div className="w-full max-w-md p-8 space-y-6 bg-white rounded-lg shadow-md">
-        <h1 className="text-2xl font-bold text-center text-gray-900">Register</h1>
+        <h1 className="text-2xl font-bold text-center text-gray-900">Register for InvestAI</h1>
         <form className="space-y-6" onSubmit={handleSubmit}>
           <div>
             <label
@@ -131,6 +141,14 @@ export default function RegisterPage() {
             </button>
           </div>
         </form>
+        <div className="text-sm text-center">
+          <Link
+            href="/login"
+            className="font-medium text-indigo-600 hover:text-indigo-500"
+          >
+            Already have an account? Login
+          </Link>
+        </div>
       </div>
     </div>
   );
