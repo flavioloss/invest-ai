@@ -6,9 +6,9 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "InvestAI",
-  description: "Your personal financial assistant",
+  description: "Assistente financeiro para investimentos",
   icons: {
-    icon: "/investai_logo_chat.png",
+    icon: "/investai_icon.png",
   },
 };
 
