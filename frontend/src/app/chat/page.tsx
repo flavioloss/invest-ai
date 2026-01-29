@@ -92,7 +92,7 @@ export default function ChatPage() {
       }
 
       const data = await response.json();
-      if (typeof data === \'string\') {
+      if (typeof data === 'string') {
         let streamedText = "";
         const interval = setInterval(() => {
           if(streamedText.length < data.length) {
@@ -138,7 +138,7 @@ export default function ChatPage() {
           {messages.map((msg, index) => (
             <div
               key={index}
-              className={`flex items-start my-2 ${msg.isUser ? \'justify-end\' : \'justify-start\'}`}>
+              className={`flex items-start my-2 ${msg.isUser ? 'justify-end' : 'justify-start'}`}>
               {!msg.isUser && (
                   <Image
                       src="/investai_logo_chat.png"
@@ -149,10 +149,10 @@ export default function ChatPage() {
                   />
               )}
               <div>
-                <p className={`font-bold ${msg.isUser ? \'text-right\' : \'text-left\'}`}>{msg.isUser ? \'You\' : \'Assistant\'}</p>
+                <p className={`font-bold ${msg.isUser ? 'text-right' : 'text-left'}`}>{msg.isUser ? 'You' : 'Assistant'}</p>
                 <div
-                  className={`p-3 rounded-2xl ${msg.isUser ? \'bg-blue-500 text-white\' : \'bg-gray-200 text-gray-900\'}`}>\
-                  {msg.text}\
+                  className={`p-3 rounded-2xl ${msg.isUser ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-900'}`}>
+                  {msg.text}
                 </div>
               </div>
             </div>
@@ -174,7 +174,7 @@ export default function ChatPage() {
               </div>
             </div>
           )}
-          {error && <p className="text-sm text-red-600">{error}</p>}\
+          {error && <p className="text-sm text-red-600">{error}</p>}
         </div>
         <form onSubmit={handleSubmit} className="flex p-4 bg-white border-t">
           <input
