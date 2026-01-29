@@ -7,6 +7,9 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "InvestAI",
   description: "Your personal financial assistant",
+  icons: {
+    icon: "/investai_logo_chat.png",
+  },
 };
 
 export default function RootLayout({
@@ -16,9 +19,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <head>
-        <link rel="icon" href="/investai_logo_chat.png" />
-      </head>
       <body className={inter.className}>{children}</body>
     </html>
   );
