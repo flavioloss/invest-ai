@@ -1,17 +1,12 @@
-
-"use client";
-
 import { useState, useEffect } from "react";
 import getApiUrl from "../../utils/api";
 import Image from "next/image";
 
-// Simple User icon component
 const UserIcon = ({ onClick }: { onClick: () => void }) => (
   <svg onClick={onClick} className="w-8 h-8 text-gray-600 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
   </svg>
 );
-
 
 interface Message {
   text: string;
@@ -26,6 +21,9 @@ export default function ChatPage() {
   const [userEmail, setUserEmail] = useState<string>("");
   const [streamingMessage, setStreamingMessage] = useState<string>("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [clearHistoryLoading, setClearHistoryLoading] = useState(false);
+  const [updateInvestmentsLoading, setUpdateInvestmentsLoading] = useState(false);
+  const [sidebarMessage, setSidebarMessage] = useState("");
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -61,6 +59,51 @@ export default function ChatPage() {
   const handleLogout = () => {
     localStorage.removeItem("token");
     window.location.href = "/login";
+  };
+
+  const handleClearHistory = async () => {
+    setClearHistoryLoading(true);
+    setSidebarMessage("");
+    try {
+      const response = await fetch(`${getApiUrl()}/clear_user_chat_history`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+        body: JSON.stringify({ user_id: userId }),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to clear chat history");
+      }
+      setMessages([]);
+      setSidebarMessage("Chat history cleared successfully.");
+    } catch (error: any) {
+      setSidebarMessage(error.message);
+    }
+    setClearHistoryLoading(false);
+  };
+
+  const handleUpdateInvestments = async () => {
+    setUpdateInvestmentsLoading(true);
+    setSidebarMessage("");
+    try {
+      const response = await fetch(`${getApiUrl()}/update_user_investments`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+        body: JSON.stringify({ user_id: userId }),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to update investments");
+      }
+      setSidebarMessage("Investments updated successfully.");
+    } catch (error: any) {
+      setSidebarMessage(error.message);
+    }
+    setUpdateInvestmentsLoading(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -121,6 +164,21 @@ export default function ChatPage() {
         <div className="absolute top-4 right-4 w-64 bg-white p-4 rounded-lg shadow-lg z-10">
           <p className="font-bold text-gray-800">User Profile</p>
           <p className="text-sm text-gray-600 mb-4">{userEmail}</p>
+          <button
+            onClick={handleClearHistory}
+            className="w-full px-4 py-2 mb-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+            disabled={clearHistoryLoading}
+          >
+            {clearHistoryLoading ? "Clearing..." : "Clear Chat History"}
+          </button>
+          <button
+            onClick={handleUpdateInvestments}
+            className="w-full px-4 py-2 mb-4 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
+            disabled={updateInvestmentsLoading}
+          >
+            {updateInvestmentsLoading ? "Updating..." : "Update Investments"}
+          </button>
+          {sidebarMessage && <p className="text-sm text-gray-800 mt-2">{sidebarMessage}</p>}
           <button
             onClick={handleLogout}
             className="w-full px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
