@@ -22,6 +22,15 @@ services:
     networks:
       - meuroboinvestidor_network
 
+  frontend:
+    container_name: frontend
+    image: frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    networks:
+      - meuroboinvestidor_network
+
   api:
     container_name: api
     image: api

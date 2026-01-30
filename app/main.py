@@ -34,10 +34,28 @@ from datetime import timedelta
 import json
 from dotenv import load_dotenv
 from typing import Dict, Union
+from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv()
 
 app = FastAPI()
+
+# CORS Middleware
+origins = [
+    "http://meuroboinvestidor.com.br",
+    "https://meuroboinvestidor.com.br",
+    "https://app.meuroboinvestidor.com.br",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000"
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.post("/token", response_model=Token)
@@ -54,6 +72,10 @@ async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(
         data={"sub": user["email"]}, expires_delta=access_token_expires
     )
     return {"access_token": access_token, "token_type": "bearer"}
+
+@app.get("/users/me", response_model=UserResponse)
+async def read_users_me(current_user: dict = Depends(get_current_user)):
+    return current_user
 
 @app.post("/users", response_model=UserResponse)
 def register_user(user: UserCreate):
