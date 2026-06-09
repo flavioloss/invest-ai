@@ -135,7 +135,7 @@ def update_user_password(user_email: str, update_data: UserPasswordUpdate):
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     encrypted_password = encrypt_password(update_data.new_password)
-    query = "UPDATE invest_ai.dim_user SET user_password = %s WHERE user_email = %s"
+    query = "UPDATE invest_ai.dim_user SET user_password = %s WHERE user_email = %s RETURNING user_id"
     params = (encrypted_password, user_email)
     with DatabaseConnection() as db:
         result = db.execute_query(query, params)

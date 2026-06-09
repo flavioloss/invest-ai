@@ -65,21 +65,21 @@ class DatabaseConnection:
             return cursor.fetchall() if cursor.description is not None else []
 
 
-    def execute_query_to_df(self, query: str):
+    def execute_query_to_df(self, query: str, params: Optional[dict] = None):
         if self._conn is not None:
-            return self._run_to_df(self._conn, query)
+            return self._run_to_df(self._conn, query, params)
 
         with closing(psycopg2.connect(**self._conn_kwargs)) as conn:
             with conn:
-                return self._run_to_df(conn, query)
+                return self._run_to_df(conn, query, params)
 
     @staticmethod
-    def _run_to_df(conn, query: str) -> pd.DataFrame:
+    def _run_to_df(conn, query: str, params: Optional[dict]) -> pd.DataFrame:
         """
         Execute a query and return a pandas DataFrame.
         """
         with conn.cursor() as cursor:
-            cursor.execute(query)
+            cursor.execute(query, params)
             return pd.DataFrame(
                 cursor.fetchall(),
                 columns=[col.name.lower() for col in cursor.description]
