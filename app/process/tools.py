@@ -2,57 +2,61 @@ import math
 from app.process.db_conn import DatabaseConnection
 
 
-def update_distribution(user_id: int, inv_type: tuple) -> str:
+def update_asset_class_allocation(user_id: int, asset_class: tuple) -> str:
     with DatabaseConnection() as db:
         result = db.execute_query("""
-            UPDATE invest_ai.fact_distribution
+            UPDATE invest_ai.fact_asset_class_allocation
             SET investment_value = (
                     SELECT SUM(fa.investment_value)
-                    FROM invest_ai.fact_allocation AS fa
+                    FROM invest_ai.fact_asset_allocation AS fa
                     INNER JOIN invest_ai.dim_asset AS da
                         ON fa.asset_id = da.asset_id
-                    WHERE da.asset_type = %(inv_type)s
+                    WHERE da.asset_class = %(asset_class)s
+                    AND fa.user_id = %(user_id)s
                 )
-            WHERE investment_type = %(inv_type)s
+            WHERE asset_class = %(asset_class)s
             AND user_id = %(user_id)s
-        """, {"inv_type": inv_type[0], "user_id": user_id})
+            RETURNING user_id
+        """, {"asset_class": asset_class[0], "user_id": user_id})
         if not result:
             return "Error updating distribution value."
 
         result = db.execute_query("""
-            UPDATE invest_ai.fact_distribution
+            UPDATE invest_ai.fact_asset_class_allocation
                 SET current_alloc = (
                     SELECT investment_value / (
                         SELECT SUM(investment_value)
-                        FROM invest_ai.fact_allocation
+                        FROM invest_ai.fact_asset_allocation
                     )
                 )
                 WHERE user_id = %(user_id)s
-                AND investment_type = %(inv_type)s;
-        """, {"user_id": user_id, "inv_type": inv_type[0]})
+                AND asset_class = %(asset_class)s
+                RETURNING user_id;
+        """, {"user_id": user_id, "asset_class": asset_class[0]})
         if not result:
             return "Error updating distribution percentage."
 
         return "Distribution value and percentage updated successfully."
 
 
-def update_allocation(user_id: int, inv_type: tuple) -> str:
+def update_asset_allocation(user_id: int, asset_class: tuple) -> str:
     with DatabaseConnection() as db:
         result = db.execute_query("""
-            UPDATE invest_ai.fact_allocation AS fa
+            UPDATE invest_ai.fact_asset_allocation AS fa
             SET current_alloc = fa.investment_value / (
                 SELECT SUM(fa2.investment_value)
-                FROM invest_ai.fact_allocation fa2
+                FROM invest_ai.fact_asset_allocation fa2
                 INNER JOIN invest_ai.dim_asset da2
                     ON fa2.asset_id = da2.asset_id
-                WHERE da2.asset_type = %(asset_type)s
+                WHERE da2.asset_class = %(asset_class)s
                 AND fa2.user_id = %(user_id)s
             )
             FROM invest_ai.dim_asset AS da
             WHERE fa.asset_id = da.asset_id
-            AND da.asset_type = %(asset_type)s
-            AND fa.user_id = %(user_id)s;
-        """, {"asset_type": inv_type[0], "user_id": user_id})
+            AND da.asset_class = %(asset_class)s
+            AND fa.user_id = %(user_id)s
+            RETURNING fa.user_id;
+        """, {"asset_class": asset_class[0], "user_id": user_id})
     if not result:
         return "Error updating asset allocation percentage."
 
@@ -62,17 +66,17 @@ def update_allocation(user_id: int, inv_type: tuple) -> str:
 def update_investments(user_id: int) -> str:
     with DatabaseConnection() as db:
         investment_types = db.execute_query("""
-            SELECT DISTINCT da.asset_type
+            SELECT DISTINCT da.asset_class
             FROM invest_ai.dim_asset AS da
-            INNER JOIN invest_ai.fact_allocation AS fa
+            INNER JOIN invest_ai.fact_asset_allocation AS fa
                 ON fa.asset_id = da.asset_id
             WHERE fa.user_id = %(user_id)s
             AND fa.investment_value > 0;
         """, {"user_id": user_id})
 
-    for inv_type in investment_types:
-        message_dist = update_distribution(user_id, inv_type)
-        message_alloc = update_allocation(user_id, inv_type)
+    for asset_class in investment_types:
+        message_dist = update_asset_class_allocation(user_id, asset_class)
+        message_alloc = update_asset_allocation(user_id, asset_class)
 
         if "Error" in message_dist:
             return message_dist
@@ -98,7 +102,7 @@ def check_if_asset_exists(tick_code: str) -> bool:
 
 def get_investment_allocation_step(
     user_id: int, 
-    asset_type: str, 
+    asset_class: str, 
     investment_value: float
 ) -> dict:
     """
@@ -112,34 +116,41 @@ def get_investment_allocation_step(
 
     try:
         with DatabaseConnection() as db:
-            while math.ceil(sum_to_be_invested) != investment_value:
-                dataset = db.execute_query_to_df("""
-                    SELECT da.tick_code, fa.current_alloc, fa.desired_alloc
-                    FROM invest_ai.dim_asset AS da
-                    INNER JOIN invest_ai.fact_allocation AS fa 
-                        ON da.asset_id = fa.asset_id
-                    WHERE fa.user_id = %(user_id)s
-                    AND da.asset_type = %(asset_type)s;
-                """, {"user_id": user_id, "asset_type": asset_type})
-                if dataset.empty:
-                    return {"error": f"No data found for user {user_id} and asset type {asset_type}"}
+            dataset = db.execute_query_to_df("""
+                SELECT da.tick_code, fa.current_alloc, fa.desired_alloc
+                FROM invest_ai.dim_asset AS da
+                INNER JOIN invest_ai.fact_asset_allocation AS fa 
+                    ON da.asset_id = fa.asset_id
+                WHERE fa.user_id = %(user_id)s
+                AND da.asset_class = %(asset_class)s;
+            """, {"user_id": user_id, "asset_class": asset_class})
 
-                for _, row in dataset.iterrows():
-                    if (
-                        row["desired_alloc"] >= row["current_alloc"]
-                        and row["desired_alloc"] < 1.0
-                    ):
-                        if distribution.get(row["tick_code"]) is None:
-                            distribution[row["tick_code"]] = (
-                                float(row["desired_alloc"]) * updated_inv_value
-                            )
-                        else:
-                            distribution[row["tick_code"]] += (
-                                float(row["desired_alloc"]) * updated_inv_value
-                            )
+        if dataset is None or dataset.empty:
+            return {"error": f"No data found for user {user_id} and asset type {asset_class}"}
 
-                sum_to_be_invested = sum(list(distribution.values()))
-                updated_inv_value = investment_value - sum_to_be_invested
+        iteration = 0
+        last_sum = -1.0
+        while abs(sum_to_be_invested - investment_value) >= 0.01 and iteration < 1000:
+            iteration += 1
+            for _, row in dataset.iterrows():
+                if (
+                    row["desired_alloc"] >= row["current_alloc"]
+                    and row["desired_alloc"] < 1.0
+                ):
+                    if distribution.get(row["tick_code"]) is None:
+                        distribution[row["tick_code"]] = (
+                            float(row["desired_alloc"]) * updated_inv_value
+                        )
+                    else:
+                        distribution[row["tick_code"]] += (
+                            float(row["desired_alloc"]) * updated_inv_value
+                        )
+
+            sum_to_be_invested = sum(list(distribution.values()))
+            if abs(sum_to_be_invested - last_sum) < 1e-6:
+                break
+            last_sum = sum_to_be_invested
+            updated_inv_value = investment_value - sum_to_be_invested
 
         for key in distribution.keys():
             distribution[key] = float(round(distribution[key], 2))
@@ -153,7 +164,7 @@ def get_investment_allocation_step(
 def get_investment_allocation(
     user_id: int,
     investment_value: float,
-    asset_type: str = 'all',
+    asset_class: str = 'all',
 ) -> dict:
     """
     Given a total investment value, this function returns the
@@ -161,24 +172,25 @@ def get_investment_allocation(
     Works for general investment distribution.
     """
     try:
-        if asset_type != 'all':
-            distribution = get_investment_allocation_step(user_id, asset_type, investment_value)
+        if asset_class != 'all':
+            distribution = get_investment_allocation_step(user_id, asset_class, investment_value)
             return distribution
         else:
             inv_types_and_allocs = {}
             with DatabaseConnection() as db:
                 query = """
-                    SELECT DISTINCT investment_type
-                    FROM invest_ai.fact_distribution
+                    SELECT asset_class, desired_alloc
+                    FROM invest_ai.fact_asset_class_allocation
                     WHERE user_id = %(user_id)s
-                    AND investment_value > 0
+                    AND desired_alloc > 0;
                 """
                 investment_types = db.execute_query(query, {"user_id": user_id})
             if not investment_types:
                 return {"error": f"No data found for user {user_id}"}
-            for inv_type in investment_types:
-                alloc = get_investment_allocation_step(user_id, inv_type[0], investment_value)
-                inv_types_and_allocs[inv_type[0]] = alloc
+            for inv_type, desired_alloc in investment_types:
+                type_value = investment_value * float(desired_alloc)
+                alloc = get_investment_allocation_step(user_id, inv_type, type_value)
+                inv_types_and_allocs[inv_type] = alloc
             return inv_types_and_allocs
 
     except Exception as e:
@@ -188,57 +200,56 @@ def get_investment_allocation(
 def execute_investments_step(
     user_id: int, 
     alloc_dict: dict,
-    asset_type: str
+    asset_class: str
 ) -> str:
-
+    """
+    Updates the investment values for a specific asset class based on the provided allocation dictionary.
+    Iterates until the sum of investment values matches the total investment value, with a maximum of 1000 iterations.
+    """
     try:
         with DatabaseConnection() as db:
             values_dataset = db.execute_query_to_df("""
                 SELECT da.tick_code, fa.investment_value
                 FROM invest_ai.dim_asset AS da
-                INNER JOIN invest_ai.fact_allocation AS fa 
+                INNER JOIN invest_ai.fact_asset_allocation AS fa 
                     ON da.asset_id = fa.asset_id
                 WHERE fa.user_id = %(user_id)s
-                AND da.asset_type = %(asset_type)s;
-            """, {"user_id": user_id, "asset_type": asset_type})
+                AND da.asset_class = %(asset_class)s;
+            """, {"user_id": user_id, "asset_class": asset_class})
+
+            if values_dataset is None or values_dataset.empty:
+                return "No assets found to update."
 
             for tick_code, invest_value in alloc_dict.items():
-                values_dataset.loc[
-                    values_dataset["tick_code"] == tick_code, "investment_value"
-                ] = (
-                    values_dataset.loc[
-                        values_dataset["tick_code"] == tick_code, "investment_value"
-                    ].astype(float)
-                    + invest_value
-                )
-
-            values_dataset["investment_value"] = values_dataset["investment_value"].astype(
-                float
-            )
+                mask = values_dataset["tick_code"] == tick_code
+                if mask.any():
+                    values_dataset.loc[mask, "investment_value"] = (
+                        values_dataset.loc[mask, "investment_value"].astype(float)
+                        + float(invest_value)
+                    )
+            values_dataset["investment_value"] = values_dataset["investment_value"].astype(float)
 
             tick_value_string = ", ".join(
                 str(tuple(row)) for row in values_dataset.itertuples(index=False, name=None)
             )
-
-            db.execute_query("""
-                UPDATE invest_ai.fact_allocation AS fa
+            db.execute_query(f"""
+                UPDATE invest_ai.fact_asset_allocation AS fa
                 SET investment_value = v.new_value
                 FROM (
-                    VALUES %(tick_value_string)s
+                    VALUES {tick_value_string}
                 ) AS v(tick_code, new_value), invest_ai.dim_asset AS da
                 WHERE fa.asset_id = da.asset_id
                 AND da.tick_code = v.tick_code
                 AND fa.user_id = %(user_id)s
-                AND da.asset_type = %(asset_type)s;
+                AND da.asset_class = %(asset_class)s;
             """, {
-                "tick_value_string": tick_value_string,
                 "user_id": user_id,
-                "asset_type": asset_type
+                "asset_class": asset_class
             })
 
-            update_investments(user_id)
-            return "Investments executed successfully."
-    
+        update_investments(user_id)
+        return "Investments executed successfully."
+
     except Exception as e:
         return f"Error executing investments: {e}"
 
@@ -246,19 +257,22 @@ def execute_investments_step(
 def execute_investments(
     user_id: int, 
     alloc_dict: dict,
-    asset_type: str = 'all'
+    asset_class: str = 'all'
 ) -> None:
-    if asset_type == 'all':
+    """
+    Executes investments based on the provided allocation dictionary.
+    """
+    if asset_class == 'all':
         for asset, dist in alloc_dict.items():
             execute_investments_step(
                 user_id=user_id,
-                asset_type=asset,
+                asset_class=asset,
                 alloc_dict=dist
             )
     else:
         execute_investments_step(
             user_id=user_id,
-            asset_type=asset_type,
+            asset_class=asset_class,
             alloc_dict=alloc_dict
         )
     update_investments(user_id=user_id)
