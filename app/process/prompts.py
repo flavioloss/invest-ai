@@ -8,7 +8,7 @@ ask the user if he wants to execute the investments. If the user agrees, use the
 Ensure that you confirm the execution with the user before proceeding.
 
 User ID: {user_id}
-Asset Type: {asset_type}
+Asset Class: {asset_class}
 Total Investment Value: {investment_value}
 """
 
@@ -32,4 +32,5 @@ Now, analyze the user's question and provide a helpful response using the provid
 """
 
 INVEST_CHATBOT_USER_PROMPT = """### User id: {user_id}
+### Available Asset Classes: {available_asset_classes}
 ### User Question: {user_question}"""

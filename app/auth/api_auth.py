@@ -73,10 +73,10 @@ def get_user(username: str):
         This function does not raise exceptions directly; callers should handle
         the case where ``None`` is returned to detect missing users or errors.
     """
-    db = DatabaseConnection()
-    query = "SELECT user_id, user_email, user_name, user_password, user_phone FROM invest_ai.dim_user WHERE user_email = %s"
-    result = db.execute_query(query, (username,))
-    if result and "error" not in result and len(result) > 0:
+    with DatabaseConnection() as db:
+        query = "SELECT user_id, user_email, user_name, user_password, user_phone FROM invest_ai.dim_user WHERE user_email = %s"
+        result = db.execute_query(query, (username,))
+    if result:
         user = result[0]
         return {"user_id": user[0], "email": user[1], "username": user[2], "hashed_password": user[3], "phone": user[4]}
     return None
@@ -96,23 +96,22 @@ def create_user(user: UserCreate):
     :raises fastapi.HTTPException: With status code 400 if the email is already
         registered or if the user could not be created in the database.
     """
-    db = DatabaseConnection()
     if get_user(user.email):
         raise HTTPException(status_code=400, detail="Email already registered")
-
     encrypted_password = encrypt_password(user.password)
-    query = """
-    INSERT INTO invest_ai.dim_user (user_email, user_password, user_name, user_phone)
-    VALUES (%s, %s, %s, %s)
-    RETURNING user_id, user_email, user_name, user_phone;
-    """
-    params = (user.email, encrypted_password, user.full_name, user.phone)
-    result = db.execute_query(query, params)
-    
-    if result and "error" not in result and len(result) > 0:
+
+    with DatabaseConnection() as db:
+        query = """
+        INSERT INTO invest_ai.dim_user (user_email, user_password, user_name, user_phone)
+        VALUES (%s, %s, %s, %s)
+        RETURNING user_id, user_email, user_name, user_phone;
+        """
+        params = (user.email, encrypted_password, user.full_name, user.phone)
+        result = db.execute_query(query, params)
+
+    if result:
         new_user = result[0]
         return UserResponse(user_id=new_user[0], email=new_user[1], full_name=new_user[2], phone=new_user[3])
-    
     raise HTTPException(status_code=400, detail="Could not create user")
 
 def update_user_password(user_email: str, update_data: UserPasswordUpdate):
@@ -132,20 +131,18 @@ def update_user_password(user_email: str, update_data: UserPasswordUpdate):
         HTTPException: With status code 500 if an error occurs while updating
             the password in the database.
     """
-    db = DatabaseConnection()
     user = get_user(user_email)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-
     encrypted_password = encrypt_password(update_data.new_password)
-    query = "UPDATE invest_ai.dim_user SET user_password = %s WHERE user_email = %s"
+    query = "UPDATE invest_ai.dim_user SET user_password = %s WHERE user_email = %s RETURNING user_id"
     params = (encrypted_password, user_email)
-    result = db.execute_query(query, params)
+    with DatabaseConnection() as db:
+        result = db.execute_query(query, params)
 
-    if result and "error" in result:
-        raise HTTPException(status_code=500, detail=f"Error updating password: {result['error']}")
-
-    return {"message": "Password updated successfully"}
+    if result:
+        return {"message": "Password updated successfully"}
+    raise HTTPException(status_code=500, detail="Could not update password")
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
     """

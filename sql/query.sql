@@ -13,7 +13,7 @@ CREATE TABLE invest_ai.dim_user (
 
 CREATE TABLE invest_ai.dim_asset (
     asset_id BIGSERIAL PRIMARY KEY,
-    asset_type VARCHAR(20) NOT NULL, -- 'ETF', 'Stock', 'FII', 'BDR', 'Fixed Income'
+    asset_class VARCHAR(20) NOT NULL, -- 'ETF', 'Stock', 'FII', 'BDR', 'Fixed Income'
     tick_code VARCHAR(10) NOT NULL,
     asset_name TEXT,
     region VARCHAR(50),
@@ -26,25 +26,23 @@ CREATE TABLE invest_ai.dim_asset (
     current_price NUMERIC(10, 2), -- NULL for fixed income
     yearly_rentability NUMERIC(5, 2), -- NULL for non-income assets
     dividend_yield NUMERIC(5, 2), -- NULL for non-dividend assets
-    maturity_date DATE, -- NULL for non-fixed income assets
-    ceo_name VARCHAR(100), -- NULL for non-stock assets
-    
-    UNIQUE(asset_type, tick_code) -- Ensures you don't have two 'Stock' assets with code 'AAPL'
+    maturity_date DATE, -- NULL for non-fixed income assets    
+    UNIQUE(asset_class, tick_code) -- Ensures you don't have two 'Stock' assets with code 'AAPL'
 );
 
-CREATE TABLE invest_ai.fact_distribution (
+CREATE TABLE invest_ai.fact_asset_class_allocation (
     user_id BIGINT NOT NULL,
-    investment_type VARCHAR(50) NOT NULL,
+    asset_class VARCHAR(50) NOT NULL,
     current_alloc NUMERIC(5, 2) NOT NULL DEFAULT 0.00,  -- Assumes percentage
     desired_alloc NUMERIC(5, 2) NOT NULL DEFAULT 0.00,  -- Assumes percentage
     investment_value NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
     
-    PRIMARY KEY (user_id, investment_type),
+    PRIMARY KEY (user_id, asset_class),
     FOREIGN KEY (user_id) REFERENCES invest_ai.dim_user(user_id)
       ON DELETE CASCADE -- Optional: remove user's distribution if user is deleted
 );
 
-CREATE TABLE invest_ai.fact_allocation (
+CREATE TABLE invest_ai.fact_asset_allocation (
     user_id BIGINT NOT NULL,
     asset_id BIGINT NOT NULL,
     current_alloc NUMERIC(5, 2) NOT NULL DEFAULT 0.00, -- Assumes percentage
@@ -68,37 +66,43 @@ SET
     investment_experience = 'Intermediate'
 WHERE user_email = 'flavioploss@gmail.com';
 
-INSERT INTO invest_ai.fact_distribution (
-    user_id, investment_type, current_alloc, desired_alloc, investment_value
+INSERT INTO invest_ai.fact_asset_class_allocation (
+    user_id, asset_class, current_alloc, desired_alloc, investment_value
   ) VALUES
-    (1, 'Fixed Income', 0.03, 0.10, 5000.00),
-    (1, 'BDR', 0.3, 0.20, 92569.00),
-    (1, 'ETF', 0.3, 0.32, 75000.00),
-    (1, 'FII', 0.37, 0.22, 86545.00),
-    (1, 'Stock', 0.00, 0.10, 0.00),
-    (1, 'Gold', 0.00, 0.05, 0.00),
-    (1, 'Cripto', 0.00, 0.01, 0.00);
+    (1, 'Fixed Income', 0.03, 0.54, 100000.00),
+    (1, 'BDR', 0.3, 0.06, 100000.00),
+    (1, 'ETF', 0.3, 0.38, 160000.00),
+    (1, 'FII', 0.37, 0.0, 100000.00),
+    (1, 'Stock', 0.00, 0.0, 0.00),
+    (1, 'Gold', 0.00, 0.02, 0.00),
+    (1, 'Cripto', 0.00, 0.0, 0.00);
 
-INSERT INTO invest_ai.dim_asset (asset_type, tick_code, asset_name, region, sector, company_size, current_price, currency, ceo_name) VALUES
-    ('Stock', 'AAPL', 'Apple Inc.', 'U.S.', 'Technology', 'Large Cap', 269.00, 'USD', 'Tim Cook'),
-    ('Stock', 'MSFT', 'Microsoft Corporation', 'U.S.', 'Technology', 'Large Cap', 280.00, 'USD', 'Satya Nadella'),
-    ('Stock', 'AMZN', 'Amazon.com, Inc.', 'U.S.', 'Consumer Discretionary', 'Large Cap', 229.00, 'USD', 'Andy Jassy'),
-    ('Stock', 'GOOGL', 'Alphabet Inc.', 'U.S.', 'Communication Services', 'Large Cap', 267.00, 'USD', 'Sundar Pichai'),
-    ('Stock', 'TSLA', 'Tesla, Inc.', 'U.S.', 'Consumer Discretionary', 'Large Cap', 460.00, 'USD', 'Elon Musk'),
-    ('Stock', 'FB', 'Meta Platforms, Inc.', 'U.S.', 'Communication Services', 'Large Cap', 350.00, 'USD', 'Mark Zuckerberg'),
-    ('Stock', 'NVDA', 'NVIDIA Corporation', 'U.S.', 'Technology', 'Large Cap', 220.00, 'USD', 'Jensen Huang'),
-    ('Stock', 'JPM', 'JPMorgan Chase & Co.', 'U.S.', 'Financials', 'Large Cap', 160.00, 'USD', 'Jamie Dimon'),
-    ('Stock', 'V', 'Visa Inc.', 'U.S.', 'Information Technology', 'Large Cap', 230.00, 'USD', 'Ryan McInerney'),
-    ('Stock', 'DIS', 'The Walt Disney Company', 'U.S.', 'Communication Services', 'Large Cap', 180.00, 'USD', 'Bob Iger');
+INSERT INTO invest_ai.dim_asset (asset_class, tick_code, asset_name, currency) VALUES
+    ('Fixed Income', 'Pos-Fixado', 'Titulo CDB Pós-Fixado', 'BRL'),
+    ('Fixed Income', 'Pre-Fixado', 'Titulo CDB Pré-Fixado', 'BRL'),
+    ('Fixed Income', 'CDI', 'Titulo Indexado ao CDI', 'BRL'),
+    ('Fixed Income', 'IPCA+', 'Titulo Indexado ao IPCA', 'BRL');
 
-INSERT INTO invest_ai.dim_asset (asset_type, tick_code, asset_name, current_price, currency) VALUES
+INSERT INTO invest_ai.dim_asset (asset_class, tick_code, asset_name, region, sector, company_size, current_price, currency) VALUES
+    ('Stock', 'AAPL', 'Apple Inc.', 'U.S.', 'Technology', 'Large Cap', 269.00, 'USD'),
+    ('Stock', 'MSFT', 'Microsoft Corporation', 'U.S.', 'Technology', 'Large Cap', 280.00, 'USD'),
+    ('Stock', 'AMZN', 'Amazon.com, Inc.', 'U.S.', 'Consumer Discretionary', 'Large Cap', 229.00, 'USD'),
+    ('Stock', 'GOOGL', 'Alphabet Inc.', 'U.S.', 'Communication Services', 'Large Cap', 267.00, 'USD'),
+    ('Stock', 'TSLA', 'Tesla, Inc.', 'U.S.', 'Consumer Discretionary', 'Large Cap', 460.00, 'USD'),
+    ('Stock', 'FB', 'Meta Platforms, Inc.', 'U.S.', 'Communication Services', 'Large Cap', 350.00, 'USD'),
+    ('Stock', 'NVDA', 'NVIDIA Corporation', 'U.S.', 'Technology', 'Large Cap', 220.00, 'USD'),
+    ('Stock', 'JPM', 'JPMorgan Chase & Co.', 'U.S.', 'Financials', 'Large Cap', 160.00, 'USD'),
+    ('Stock', 'V', 'Visa Inc.', 'U.S.', 'Information Technology', 'Large Cap', 230.00, 'USD'),
+    ('Stock', 'DIS', 'The Walt Disney Company', 'U.S.', 'Communication Services', 'Large Cap', 180.00, 'USD');
+
+INSERT INTO invest_ai.dim_asset (asset_class, tick_code, asset_name, current_price, currency) VALUES
     ('Cripto', 'BTC', 'Bitcoin', 30000.00, 'USD'),
     ('Cripto', 'ETH', 'Ethereum', 2000.00, 'USD'),
     ('Cripto', 'ADA', 'Cardano', 0.50, 'USD'),
     ('Cripto', 'SOL', 'Solana', 25.00, 'USD'),
     ('Cripto', 'XRP', 'Ripple', 0.75, 'USD');
 
-INSERT INTO invest_ai.dim_asset (asset_type, tick_code, asset_name, region, sector, category, asset_manager, current_price, currency) VALUES
+INSERT INTO invest_ai.dim_asset (asset_class, tick_code, asset_name, region, sector, category, asset_manager, current_price, currency) VALUES
     ('FII', 'RBRY11', 'BR Credito Imobiliario Estruturado', 'Brazil', 'Real Estate', 'Tijolo', 'TRX Asset Management', 102.95, 'BRL'),
     ('FII', 'TRXF11', 'TRX Real Estate FII Closed Fund', 'Brazil', 'Real Estate', 'Tijolo', 'TRX Asset Management', 102.95, 'BRL'),
     ('FII', 'XPML11', 'XP Malls FII', 'Brazil', 'Real Estate', 'Tijolo', 'XP Asset Management', 106.30, 'BRL'),
@@ -111,7 +115,7 @@ INSERT INTO invest_ai.dim_asset (asset_type, tick_code, asset_name, region, sect
     ('FII', 'PMLL11', 'Patria Malls Fundo de Investimento Imobiliário', 'Brazil', 'Real Estate', 'Tijolo', 'Patria Investimentos', 102.67, 'BRL');
 
 
-INSERT INTO invest_ai.dim_asset (asset_type, tick_code, asset_name, region, sector, company_size, current_price, currency) VALUES
+INSERT INTO invest_ai.dim_asset (asset_class, tick_code, asset_name, region, sector, company_size, current_price, currency) VALUES
     ('BDR', 'SIMH3', 'Simpar', 'Brazil', 'Transportation', 'Large Cap', 25.30, 'BRL'),
     ('BDR', 'EZTC3', 'Eztec', 'Brazil', 'Real Estate', 'Mid Cap', 18.75, 'BRL'),
     ('BDR', 'FIQE3', 'Unifique', 'Brazil', 'Telecommunications', 'Small Cap', 12.40, 'BRL'),
@@ -132,7 +136,7 @@ INSERT INTO invest_ai.dim_asset (asset_type, tick_code, asset_name, region, sect
     ('BDR', 'PETR4', 'Petrobras', 'Brazil', 'Energy', 'Large Cap', 28.40, 'BRL');
 
 
-INSERT INTO invest_ai.dim_asset (asset_type, tick_code, asset_name, region, expense_ratio, asset_manager, current_price, currency) VALUES
+INSERT INTO invest_ai.dim_asset (asset_class, tick_code, asset_name, region, expense_ratio, asset_manager, current_price, currency) VALUES
     ('ETF', 'IVV', 'iShares Core S&P 500 ETF', 'U.S.', 0.0003, 'BlackRock', 690.34, 'USD'),
     ('ETF', 'VOO', 'Vanguard S&P 500 ETF', 'U.S.', 0.0003, 'Vanguard', 650.12, 'USD'),
     ('ETF', 'VTI', 'Vanguard Total Stock Market ETF', 'U.S.', 0.0003, 'Vanguard', 300.45, 'USD'),

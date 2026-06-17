@@ -1,4 +1,5 @@
 from app.process.tools import (
+    list_available_asset_classes,
     get_investment_allocation,
     execute_investments,
     update_investments
@@ -94,7 +95,7 @@ def init_tools():
             "description": (
                 "Given a total investment value, this function returns the monetary "
                 "value for each investment based on each investment percentage. "
-                "If asset_type is 'all', it returns one estimation per asset type."
+                "If asset_class is 'all', it returns one estimation per asset class."
             ),
             "args": {
                 "user_id": {
@@ -105,8 +106,8 @@ def init_tools():
                     "description": "The total investment value to be distributed.",
                     "type": "number",
                 },
-                "asset_type": {
-                    "description": "The asset type for which to get the investment distribution (e.g., ETF, BDR, etc). Defaults to 'all'.",
+                "asset_class": {
+                    "description": "The asset class for which to get the investment distribution (e.g., ETF, BDR, etc). Defaults to 'all'.",
                     "type": "string",
                     "optional": True,
                     "default": "all"
@@ -116,11 +117,11 @@ def init_tools():
         "execute_investments": {
             "function": execute_investments,
             "description": (
-                "Updates the investment values in the given asset type "
+                "Updates the investment values in the given asset class "
                 "based on the distribution dictionary. "
                 "Use the return value of the get_investment_distribution "
                 "function as the parameter distribution_dict. "
-                "If asset_type is 'all', it executes investments for all asset types."
+                "If asset_class is 'all', it executes investments for all asset classes."
             ),
             "args": {
                 "user_id": {
@@ -131,8 +132,8 @@ def init_tools():
                     "description": "A dictionary with investment ticks as keys and their corresponding monetary values.",
                     "type": "object",
                 },
-                "asset_type": {
-                    "description": "The asset type for which to execute the investments (e.g., ETF, BDR, etc). Defaults to 'all'.",
+                "asset_class": {
+                    "description": "The asset class for which to execute the investments (e.g., ETF, BDR, etc). Defaults to 'all'.",
                     "type": "string",
                     "optional": True,
                     "default": "all"
@@ -184,9 +185,11 @@ async def invest_ai_chat(
         raw_chat_history = user_data.get('chat_history', '[]')
         try:
             chat_history = json.loads(raw_chat_history)
-
         except json.JSONDecodeError:
             chat_history = []
+
+        if chat_history and isinstance(chat_history[0], dict) and chat_history[0].get("role") == "system":
+            chat_history[0]["content"] = INVEST_CHATBOT_SYSTEM_PROMPT
 
         new_chat = True
         if chat_history:
@@ -202,13 +205,14 @@ async def invest_ai_chat(
 
         message.append({"role": "user", "content": INVEST_CHATBOT_USER_PROMPT.format(
             user_id=request.user_id,
+            available_asset_classes=list_available_asset_classes(request.user_id),
             user_question=request.user_message
         )})
 
         response = llm.complete_with_tools(
             messages=message,
             call_tools=available_tools,
-            insert_tool_call_instruction=new_chat,
+            insert_tool_call_instruction=True,
             chat_history=chat_history
         )
 
