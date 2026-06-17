@@ -185,9 +185,11 @@ async def invest_ai_chat(
         raw_chat_history = user_data.get('chat_history', '[]')
         try:
             chat_history = json.loads(raw_chat_history)
-
         except json.JSONDecodeError:
             chat_history = []
+
+        if chat_history and isinstance(chat_history[0], dict) and chat_history[0].get("role") == "system":
+            chat_history[0]["content"] = INVEST_CHATBOT_SYSTEM_PROMPT
 
         new_chat = True
         if chat_history:
@@ -210,7 +212,7 @@ async def invest_ai_chat(
         response = llm.complete_with_tools(
             messages=message,
             call_tools=available_tools,
-            insert_tool_call_instruction=new_chat,
+            insert_tool_call_instruction=True,
             chat_history=chat_history
         )
 

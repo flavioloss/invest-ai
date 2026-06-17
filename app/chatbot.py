@@ -26,21 +26,21 @@ def init_tools():
             "function": get_investment_allocation,
             "description": (
                 "Calculates the monetary value to be invested in each asset "
-                "based on the user's desired allocation for a specific asset type."
+                "based on the user's desired allocation for a specific asset class."
             ),
             "args": {
                 "user_id": {
                     "description": "The unique identifier of the user.",
                     "type": "integer",
                 },
-                "asset_type": {
-                    "description": "The type of asset (e.g., stocks, bonds).",
+                "asset_class": {
+                    "description": "The asset class (e.g., ETF, BDR, etc).",
                     "type": "string",
                 },
                 "investment_value": {
                     "description": (
                         "The total amount of money to be invested "
-                        "across the specified asset type."
+                        "across the specified asset class."
                     ),
                     "type": "number",
                 },
@@ -57,8 +57,8 @@ def init_tools():
                     "description": "The unique identifier of the user.",
                     "type": "integer",
                 },
-                "asset_type": {
-                    "description": "The type of asset (e.g., stocks, bonds).",
+                "asset_class": {
+                    "description": "The asset class (e.g., ETF, BDR, etc).",
                     "type": "string",
                 },
                 "alloc_dict": {
@@ -83,7 +83,7 @@ class InvestChatBot:
                 "description": """Given a user's ID and Investment value, calculate the monetary value for 
 each investment based on each investment's desired allocation. Then, ask the user if he wants to execute 
 the investments.""",
-                "arguments": ["user_id", "asset_type", "investment_value"],
+                "arguments": ["user_id", "asset_class", "investment_value"],
             }
         ]
         self.llm = LLM(
@@ -127,17 +127,17 @@ the investments.""",
 
         try:
             if prompt_name == "invest_value":
-                if list(args.keys()) != ["user_id", "asset_type", "investment_value"]:
+                if list(args.keys()) != ["user_id", "asset_class", "investment_value"]:
                     print(
                         "Invalid arguments. Required arguments are: "
-                        "user_id, asset_type, investment_value"
+                        "user_id, asset_class, investment_value"
                     )
                     return
 
                 system_message = INVEST_VALUE_SYSTEM_PROMPT
                 user_message = INVEST_VALUE_USER_PROMPT.format(
                     user_id=args.get("user_id"),
-                    asset_type=args.get("asset_type"),
+                    asset_class=args.get("asset_class"),
                     investment_value=args.get("investment_value"),
                 )
                 self.update_investments = True

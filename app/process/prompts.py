@@ -8,7 +8,7 @@ ask the user if he wants to execute the investments. If the user agrees, use the
 Ensure that you confirm the execution with the user before proceeding.
 
 User ID: {user_id}
-Asset Type: {asset_type}
+Asset Class: {asset_class}
 Total Investment Value: {investment_value}
 """
 
