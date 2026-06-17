@@ -1,6 +1,22 @@
 import math
 from app.process.db_conn import DatabaseConnection
 
+def list_available_asset_classes(user_id: int) -> list:
+    """
+    Lists all available asset classes for a given user.
+    """
+    with DatabaseConnection() as db:
+        result = db.execute_query("""
+            SELECT DISTINCT asset_class
+            FROM invest_ai.fact_asset_class_allocation
+            WHERE user_id = %(user_id)s;
+        """, {"user_id": user_id})
+
+    if result is None:
+        return "No asset classes found for user."
+
+    return ", ".join([res[0] for res in result] )
+
 
 def update_asset_class_allocation(user_id: int, asset_class: tuple) -> str:
     with DatabaseConnection() as db:
