@@ -136,10 +136,8 @@ def insert_chat_history(
             pipe.execute()
             return {"message": "success"}
 
-        except redis.WatchError as e:
-            return {
-                "error": f"Error executing query: {e}"
-            }
+        except (redis.WatchError, redis.RedisError) as e:
+            return {"error": f"Error executing query: {e}"}
 
 
 def get_chat_history(user_id: int) -> Dict:
@@ -150,7 +148,6 @@ def get_chat_history(user_id: int) -> Dict:
             pipe.hgetall(hdb_id)
             result = pipe.execute()[0]
             return result
-        except (redis.RedisError, ConnectionError) as e:
-            return {
-                "error": f"Error executing query: {e}"
-            }
+
+        except (redis.WatchError, redis.RedisError) as e:
+            return {"error": f"Error executing query: {e}"}

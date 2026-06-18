@@ -1,5 +1,6 @@
 import math
 from app.process.db_conn import DatabaseConnection
+from typing import Dict
 
 def list_available_asset_classes(user_id: int) -> list:
     """
@@ -18,7 +19,7 @@ def list_available_asset_classes(user_id: int) -> list:
     return ", ".join([res[0] for res in result] )
 
 
-def update_asset_class_allocation(user_id: int, asset_class: tuple) -> str:
+def update_asset_class_allocation(user_id: int, asset_class: tuple) -> bool:
     with DatabaseConnection() as db:
         result = db.execute_query("""
             UPDATE invest_ai.fact_asset_class_allocation
@@ -35,7 +36,7 @@ def update_asset_class_allocation(user_id: int, asset_class: tuple) -> str:
             RETURNING user_id
         """, {"asset_class": asset_class[0], "user_id": user_id})
         if not result:
-            return "Error updating distribution value."
+            return False
 
         result = db.execute_query("""
             UPDATE invest_ai.fact_asset_class_allocation
@@ -50,12 +51,12 @@ def update_asset_class_allocation(user_id: int, asset_class: tuple) -> str:
                 RETURNING user_id;
         """, {"user_id": user_id, "asset_class": asset_class[0]})
         if not result:
-            return "Error updating distribution percentage."
+            return False
 
-        return "Distribution value and percentage updated successfully."
+        return True
 
 
-def update_asset_allocation(user_id: int, asset_class: tuple) -> str:
+def update_asset_allocation(user_id: int, asset_class: tuple) -> bool:
     with DatabaseConnection() as db:
         result = db.execute_query("""
             UPDATE invest_ai.fact_asset_allocation AS fa
@@ -74,12 +75,12 @@ def update_asset_allocation(user_id: int, asset_class: tuple) -> str:
             RETURNING fa.user_id;
         """, {"asset_class": asset_class[0], "user_id": user_id})
     if not result:
-        return "Error updating asset allocation percentage."
+        return False
 
-    return "Asset allocation percentage updated successfully."
+    return True
 
 
-def update_investments(user_id: int) -> str:
+def update_investments(user_id: int) -> bool:
     with DatabaseConnection() as db:
         investment_types = db.execute_query("""
             SELECT DISTINCT da.asset_class
@@ -91,16 +92,16 @@ def update_investments(user_id: int) -> str:
         """, {"user_id": user_id})
 
     for asset_class in investment_types:
-        message_dist = update_asset_class_allocation(user_id, asset_class)
-        message_alloc = update_asset_allocation(user_id, asset_class)
+        sucess_asset_class = update_asset_class_allocation(user_id, asset_class)
+        sucess_asset = update_asset_allocation(user_id, asset_class)
 
-        if "Error" in message_dist:
-            return message_dist
+        if not sucess_asset_class:
+            return False
 
-        if "Error" in message_alloc:
-            return message_alloc
+        if not sucess_asset:
+            return False
     
-    return "Investment allocations and distributions updated successfully."
+    return True
 
 
 def check_if_asset_exists(tick_code: str) -> bool:
@@ -112,15 +113,15 @@ def check_if_asset_exists(tick_code: str) -> bool:
                 WHERE tick_code = %(tick_code)s;
             """, {"tick_code": tick_code})
         return result[0][0] > 0
-    except Exception as e:
-        return {"error": f"Error checking if asset exists: {e}"}
+    except Exception:
+        return False
 
 
 def get_investment_allocation_step(
     user_id: int, 
     asset_class: str, 
     investment_value: float
-) -> dict:
+) -> Dict[str, str]:
     """
     Given a total investment value, this function returns the
     monetary value for each investment based on each investment desired allocation.
@@ -181,7 +182,7 @@ def get_investment_allocation(
     user_id: int,
     investment_value: float,
     asset_class: str = 'all',
-) -> dict:
+) -> Dict[str, str]:
     """
     Given a total investment value, this function returns the
     monetary value for each investment type based on each type desired allocation.
@@ -215,9 +216,9 @@ def get_investment_allocation(
 
 def execute_investments_step(
     user_id: int, 
-    alloc_dict: dict,
+    alloc_dict: Dict[str, float],
     asset_class: str
-) -> str:
+) -> Dict[str, str]:
     """
     Updates the investment values for a specific asset class based on the provided allocation dictionary.
     Iterates until the sum of investment values matches the total investment value, with a maximum of 1000 iterations.
@@ -263,32 +264,39 @@ def execute_investments_step(
                 "asset_class": asset_class
             })
 
-        update_investments(user_id)
-        return "Investments executed successfully."
+        update_success = update_investments(user_id)
+        if not update_success:
+            return {"error": "Error updating investments"}
+        return {"message": "Investments executed successfully."}
 
     except Exception as e:
-        return f"Error executing investments: {e}"
+        return {"error": f"Error updating investments: {e}"}
 
 
 def execute_investments(
     user_id: int, 
-    alloc_dict: dict,
+    alloc_dict: Dict[str, float],
     asset_class: str = 'all'
-) -> None:
+) -> Dict[str, str]:
     """
     Executes investments based on the provided allocation dictionary.
     """
     if asset_class == 'all':
         for asset, dist in alloc_dict.items():
-            execute_investments_step(
+            result = execute_investments_step(
                 user_id=user_id,
                 asset_class=asset,
                 alloc_dict=dist
             )
+            if "error" in result:
+                return result
+        return {"message": "Investments executed successfully."}
     else:
-        execute_investments_step(
+        result = execute_investments_step(
             user_id=user_id,
             asset_class=asset_class,
             alloc_dict=alloc_dict
         )
-    update_investments(user_id=user_id)
+        if "error" in result:
+            return result
+        return {"message": "Investments executed successfully."}
