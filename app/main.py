@@ -180,7 +180,10 @@ async def invest_ai_chat(
 
         user_data = get_chat_history(user_id=request.user_id)
         if isinstance(user_data, dict) and "error" in user_data:
-            return {"error": f"Error retrieving chat history: {user_data['error']}"}
+            raise HTTPException(
+                status_code=500, 
+                detail=f"Error retrieving chat history: {user_data['error']}"
+            )
 
         raw_chat_history = user_data.get('chat_history', '[]')
         try:
@@ -216,6 +219,12 @@ async def invest_ai_chat(
             chat_history=chat_history
         )
 
+        if "error" in response:
+            raise HTTPException(
+                status_code=500, 
+                detail=f"Error in response generation: {response['error']}"
+            )
+
         if request.use_memory:
 
             processed_chat_history = process_chat_history(
@@ -233,29 +242,39 @@ async def invest_ai_chat(
             )
 
             if isinstance(insert_result, dict) and "error" in insert_result:
-                return {"error": f"Error saving chat history: {insert_result['error']}"}
-
-        if "error" in response:
-            return {"error": f"Error in response generation: {response['error']}"}
+                raise HTTPException(
+                    status_code=500, 
+                    detail=f"Error saving chat history: {insert_result['error']}"
+                )
 
         return response["message"]
 
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": f"Exception in api processing: {e}"}
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/update_user_investments")
 async def update_user_investments(
     request: UserRequest, current_user: dict = Depends(get_current_user)
-):
+) -> Dict[str, str]:
+    """
+    Updates the investment values for a given user.
+    """
     if request.user_id != current_user["user_id"]:
         raise HTTPException(status_code=403, detail="Forbidden")
 
     try:
-        update_investments(user_id=request.user_id)
+        update_success = update_investments(user_id=request.user_id)
+        if not update_success:
+            raise HTTPException(status_code=500, detail="Error updating user investments.")
+
         return {"message": "User investments updated successfully."}
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": f"Exception in updating user investments: {e}"}
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/clear_user_chat_history")
@@ -269,14 +288,22 @@ async def clear_user_chat_history(
         raise HTTPException(status_code=403, detail="Forbidden")
 
     try:
-        insert_chat_history(
+        result = insert_chat_history(
             user_id=request.user_id, 
             chat_history=[],
             new_chat=True
         )
+        if isinstance(result, dict) and "error" in result:
+            raise HTTPException(
+                status_code=500, 
+                detail=f"Error clearing chat history: {result['error']}"
+            )
+
         return {"message": "Chat history cleared successfully."}
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": f"Exception in clearing chat history: {e}"}
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 if __name__ == "__main__":
