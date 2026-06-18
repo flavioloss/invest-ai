@@ -11,12 +11,21 @@
   --color-foreground: var(--foreground);
   --font-sans: 'Roboto', sans-serif;
   --font-mono: var(--font-geist-mono);
+  
+  /* Brand Metallic & Blue Colors */
+  --color-brand-dark: #0b192c;
+  --color-brand-blue: #1e3a8a;
+  --color-brand-accent: #2563eb;
+  --color-brand-light: #eff6ff;
+  --color-metallic-silver: #cbd5e1;
+  --color-metallic-steel: #64748b;
+  --color-metallic-border: #e2e8f0;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #0b132b;
+    --foreground: #f1f5f9;
   }
 }
 
@@ -25,3 +34,47 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
 }
+
+/* Force form elements and options to inherit font-family for full consistency */
+input, select, textarea, button, option {
+  font-family: inherit;
+}
+
+
+/* Premium micro-interactions and transitions */
+.btn-primary {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+}
+.btn-primary:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.btn-secondary {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-secondary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(100, 116, 139, 0.15);
+}
+.btn-secondary:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+@keyframes shrink {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+.animate-shrink {
+  animation: shrink var(--shrink-duration, 3000ms) linear forwards;
+}
+
+

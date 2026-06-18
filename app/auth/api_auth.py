@@ -25,6 +25,11 @@ class UserCreate(BaseModel):
     password: str
     full_name: str | None = None
     phone: str | None = None
+    investor_profile: str | None = None
+    investment_goals: str | None = None
+    time_horizon: str | None = None
+    risk_tolerance: str | None = None
+    investment_experience: str | None = None
 
 class UserPasswordUpdate(BaseModel):
     new_password: str
@@ -34,6 +39,12 @@ class UserResponse(BaseModel):
     email: EmailStr
     full_name: str | None = None
     phone: str | None = None
+    investor_profile: str | None = None
+    investment_goals: str | None = None
+    time_horizon: str | None = None
+    risk_tolerance: str | None = None
+    investment_experience: str | None = None
+
 
 class Token(BaseModel):
     access_token: str
@@ -59,37 +70,49 @@ def verify_password(plain_password: str, encrypted_password: str) -> bool:
 def get_user(username: str):
     """
     Retrieve a user record from the database by email/username.
-
+ 
     Args:
         username (str): The email address (or username) of the user to retrieve.
-
+ 
     Returns:
         dict | None: A dictionary containing user data with the keys
-        ``user_id``, ``email``, ``username``, ``hashed_password``, and ``phone``
-        if the user is found; otherwise ``None`` if no user exists with the
-        given identifier or if an error is returned from the database query.
-
-    Exceptions:
-        This function does not raise exceptions directly; callers should handle
-        the case where ``None`` is returned to detect missing users or errors.
+        ``user_id``, ``email``, ``username``, ``hashed_password``, ``phone``, and profile fields
+        if the user is found; otherwise ``None`` if no user exists.
     """
     with DatabaseConnection() as db:
-        query = "SELECT user_id, user_email, user_name, user_password, user_phone FROM invest_ai.dim_user WHERE user_email = %s"
+        query = """
+        SELECT user_id, user_email, user_name, user_password, user_phone,
+               investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience
+        FROM invest_ai.dim_user 
+        WHERE user_email = %s
+        """
         result = db.execute_query(query, (username,))
     if result:
         user = result[0]
-        return {"user_id": user[0], "email": user[1], "username": user[2], "hashed_password": user[3], "phone": user[4]}
+        return {
+            "user_id": user[0], 
+            "email": user[1], 
+            "username": user[2], 
+            "full_name": user[2],
+            "hashed_password": user[3], 
+            "phone": user[4],
+            "investor_profile": user[5],
+            "investment_goals": user[6],
+            "time_horizon": user[7],
+            "risk_tolerance": user[8],
+            "investment_experience": user[9]
+        }
     return None
-
+ 
 def create_user(user: UserCreate):
     """
     Create a new user record in the database.
-
+ 
     This function encrypts the provided password, inserts the user into the
     ``invest_ai.dim_user`` table, and returns a representation of the created user.
-
+ 
     :param user: User creation data including email, plaintext password,
-        and optional full name and phone number.
+        and investment preferences.
     :type user: UserCreate
     :returns: The newly created user.
     :rtype: UserResponse
@@ -99,19 +122,43 @@ def create_user(user: UserCreate):
     if get_user(user.email):
         raise HTTPException(status_code=400, detail="Email already registered")
     encrypted_password = encrypt_password(user.password)
-
+ 
     with DatabaseConnection() as db:
         query = """
-        INSERT INTO invest_ai.dim_user (user_email, user_password, user_name, user_phone)
-        VALUES (%s, %s, %s, %s)
-        RETURNING user_id, user_email, user_name, user_phone;
+        INSERT INTO invest_ai.dim_user (
+            user_email, user_password, user_name, user_phone,
+            investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        RETURNING user_id, user_email, user_name, user_phone,
+                  investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience;
         """
-        params = (user.email, encrypted_password, user.full_name, user.phone)
+        params = (
+            user.email, 
+            encrypted_password, 
+            user.full_name, 
+            user.phone,
+            user.investor_profile,
+            user.investment_goals,
+            user.time_horizon,
+            user.risk_tolerance,
+            user.investment_experience
+        )
         result = db.execute_query(query, params)
-
+ 
     if result:
         new_user = result[0]
-        return UserResponse(user_id=new_user[0], email=new_user[1], full_name=new_user[2], phone=new_user[3])
+        return UserResponse(
+            user_id=new_user[0], 
+            email=new_user[1], 
+            full_name=new_user[2], 
+            phone=new_user[3],
+            investor_profile=new_user[4],
+            investment_goals=new_user[5],
+            time_horizon=new_user[6],
+            risk_tolerance=new_user[7],
+            investment_experience=new_user[8]
+        )
     raise HTTPException(status_code=400, detail="Could not create user")
 
 def update_user_password(user_email: str, update_data: UserPasswordUpdate):

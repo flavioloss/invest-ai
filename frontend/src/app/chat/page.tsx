@@ -2,11 +2,18 @@
 import { useState, useEffect } from "react";
 import getApiUrl from "../../utils/api";
 import Image from "next/image";
+import SafeMarkdown from "./SafeMarkdown";
 
 const UserIcon = ({ onClick }: { onClick: () => void }) => (
-  <svg onClick={onClick} className="w-8 h-8 text-gray-600 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-  </svg>
+  <button 
+    onClick={onClick} 
+    className="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800/85 hover:border-brand-accent/50 text-slate-400 hover:text-white transition-all active:scale-95 cursor-pointer shadow-md"
+    aria-label="Perfil do usuário"
+  >
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+    </svg>
+  </button>
 );
 
 interface Message {
@@ -42,7 +49,7 @@ export default function ChatPage() {
         });
 
         if (!response.ok) {
-          throw new Error("Failed to fetch user data");
+          throw new Error("Falha ao obter dados do usuário");
         }
 
         const data = await response.json();
@@ -75,10 +82,10 @@ export default function ChatPage() {
         body: JSON.stringify({ user_id: userId }),
       });
       if (!response.ok) {
-        throw new Error("Failed to clear chat history");
+        throw new Error("Falha ao limpar histórico de chat");
       }
       setMessages([]);
-      setSidebarMessage("Chat history cleared successfully.");
+      setSidebarMessage("Histórico do chat limpo com sucesso.");
     } catch (error: any) {
       setSidebarMessage(error.message);
     }
@@ -98,9 +105,9 @@ export default function ChatPage() {
         body: JSON.stringify({ user_id: userId }),
       });
       if (!response.ok) {
-        throw new Error("Failed to update investments");
+        throw new Error("Falha ao atualizar investimentos");
       }
-      setSidebarMessage("Investments updated successfully.");
+      setSidebarMessage("Investimentos atualizados com sucesso.");
     } catch (error: any) {
       setSidebarMessage(error.message);
     }
@@ -110,12 +117,13 @@ export default function ChatPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim() || userId === null) return;
-
+ 
     const newMessages: Message[] = [...messages, { text: input, isUser: true }];
     setMessages(newMessages);
     setInput("");
     setStreamingMessage("");
-
+    setError("");
+ 
     try {
       const response = await fetch(`${getApiUrl()}/invest_ai_chat`, {
         method: "POST",
@@ -129,12 +137,11 @@ export default function ChatPage() {
           use_memory: true,
         }),
       });
-
+ 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || "Failed to get response from AI");
+        throw new Error("HTTP error");
       }
-
+ 
       const data = await response.json();
       if (typeof data === 'string') {
         let streamedText = "";
@@ -147,107 +154,152 @@ export default function ChatPage() {
             setMessages([...newMessages, { text: data, isUser: false }]);
             setStreamingMessage("");
           }
-        }, 20);
-      } else if (data.error) {
-        setError(data.error);
+        }, 12);
       } else {
-        setError("Unexpected response format from the server.");
+        setMessages([...newMessages, { 
+          text: "Desculpe, não consegui compreender sua mensagem. Tente enviar novamente, por favor", 
+          isUser: false 
+        }]);
       }
-
+ 
     } catch (error: any) {
-      setError(error.message);
+      setMessages([...newMessages, { 
+        text: "Desculpe, não consegui compreender sua mensagem. Tente enviar novamente, por favor", 
+        isUser: false 
+      }]);
     }
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 relative">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-tr from-brand-dark via-slate-900 to-slate-950 text-slate-100 p-4 relative overflow-x-hidden">
       {isSidebarOpen && (
-        <div className="absolute top-4 right-4 w-64 bg-white p-4 rounded-lg shadow-lg z-10">
-          <p className="font-bold text-gray-800">User Profile</p>
-          <p className="text-sm text-gray-600 mb-4">{userEmail}</p>
-          <button
-            onClick={handleClearHistory}
-            className="w-full px-4 py-2 mb-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-            disabled={clearHistoryLoading}
-          >
-            {clearHistoryLoading ? "Clearing..." : "Clear Chat History"}
-          </button>
-          <button
-            onClick={handleUpdateInvestments}
-            className="w-full px-4 py-2 mb-4 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
-            disabled={updateInvestmentsLoading}
-          >
-            {updateInvestmentsLoading ? "Updating..." : "Update Investments"}
-          </button>
-          {sidebarMessage && <p className="text-sm text-gray-800 mt-2">{sidebarMessage}</p>}
-          <button
-            onClick={handleLogout}
-            className="w-full px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
-          >
-            Logout
-          </button>
+        <div className="absolute top-18 right-4 w-72 bg-slate-900/95 border border-slate-800/90 backdrop-blur-lg p-5 rounded-2xl shadow-2xl z-20 space-y-4 animate-in fade-in slide-in-from-top-3 duration-200">
+          <div>
+            <p className="font-semibold text-slate-200 text-sm">Perfil do Usuário</p>
+            <p className="text-xs text-slate-400 break-all mt-0.5">{userEmail}</p>
+          </div>
+          <div className="space-y-2 pt-2 border-t border-slate-800/80">
+            <button
+              onClick={handleClearHistory}
+              className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-brand-blue hover:bg-blue-800 rounded-xl cursor-pointer btn-secondary"
+              disabled={clearHistoryLoading}
+            >
+              {clearHistoryLoading ? "Limpando..." : "Limpar Histórico de Chat"}
+            </button>
+            <button
+              onClick={handleUpdateInvestments}
+              className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700/60 rounded-xl cursor-pointer btn-secondary"
+              disabled={updateInvestmentsLoading}
+            >
+              {updateInvestmentsLoading ? "Atualizando..." : "Atualizar Investimentos"}
+            </button>
+          </div>
+          {sidebarMessage && (
+            <p className="text-xs font-medium text-sky-400 text-center bg-slate-950/50 py-1.5 px-2 rounded-lg border border-slate-800/50">
+              {sidebarMessage}
+            </p>
+          )}
+          <div className="pt-2 border-t border-slate-800/80">
+            <button
+              onClick={handleLogout}
+              className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-rose-950 hover:bg-rose-900 border border-rose-800/40 rounded-xl cursor-pointer btn-secondary"
+            >
+              Sair
+            </button>
+          </div>
         </div>
       )}
-      <div className="w-full max-w-4xl p-4 bg-white rounded-lg shadow-md">
-        <div className="flex justify-between items-center mb-4">
-            <h1 className="text-2xl font-bold text-gray-900">InvestAI Chat</h1>
-            <UserIcon onClick={() => setIsSidebarOpen(!isSidebarOpen)} />
+      <div className="w-full max-w-6xl xl:max-w-7xl 2xl:max-w-[90vw] bg-slate-900/50 border border-slate-800/80 rounded-2xl shadow-2xl backdrop-blur-md flex flex-col h-[90vh]">
+        <div className="flex justify-between items-center px-6 py-4 border-b border-slate-800/80 bg-slate-950/30 rounded-t-2xl">
+          <div className="flex items-center gap-3">
+            <Image
+              src="/investai_icon.png"
+              alt="Logo"
+              width={32}
+              height={32}
+              className="object-contain"
+            />
+            <h1 className="text-lg font-bold text-white tracking-tight">Chat InvestAI</h1>
+          </div>
+          <UserIcon onClick={() => setIsSidebarOpen(!isSidebarOpen)} />
         </div>
-        <div className="flex-grow h-[700px] p-4 overflow-y-auto">
+        <div className="flex-grow p-6 overflow-y-auto space-y-4 bg-slate-950/20">
           {messages.map((msg, index) => (
             <div
               key={index}
-              className={`flex items-start my-2 ${msg.isUser ? 'justify-end' : 'justify-start'}`}>
+              className={`flex items-start gap-3 ${msg.isUser ? 'justify-end' : 'justify-start'}`}
+            >
               {!msg.isUser && (
+                <div className="flex-shrink-0 relative w-9 h-9 rounded-full border border-slate-700/60 bg-slate-900 flex items-center justify-center overflow-hidden">
                   <Image
-                      src="/investai_logo_chat.png"
-                      alt="Assistant"
-                      width={40}
-                      height={40}
-                      className="mr-2 rounded-full"
+                    src="/investai_logo_chat.png"
+                    alt="Assistant"
+                    fill
+                    sizes="36px"
+                    className="object-cover"
                   />
+                </div>
               )}
-              <div>
-                <p className={`font-bold ${msg.isUser ? 'text-right' : 'text-left'}`}>{msg.isUser ? 'You' : 'Assistant'}</p>
+              <div className="max-w-[80%] flex flex-col">
+                <p className={`text-[10px] font-semibold mb-1 tracking-wider ${msg.isUser ? 'text-blue-300 text-right' : 'text-sky-400 text-left'}`}>
+                  {msg.isUser ? 'Você' : 'Assistente'}
+                </p>
                 <div
-                  className={`p-3 rounded-2xl ${msg.isUser ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-900'}`}>
-                  {msg.text}
+                  className={`px-4 py-3 rounded-2xl shadow-md ${
+                    msg.isUser
+                      ? 'bg-brand-accent text-white rounded-tr-none'
+                      : 'bg-slate-950/80 border border-slate-800/80 text-slate-100 rounded-tl-none'
+                  }`}
+                >
+                  {msg.isUser ? (
+                    <p className="whitespace-pre-wrap leading-relaxed text-sm md:text-base">{msg.text}</p>
+                  ) : (
+                    <SafeMarkdown text={msg.text} />
+                  )}
                 </div>
               </div>
             </div>
           ))}
           {streamingMessage && (
-            <div className="flex items-start my-2 justify-start">
-              <Image
-                src="/investai_logo_chat.png"
-                alt="Assistant"
-                width={40}
-                height={40}
-                className="mr-2 rounded-full"
-              />
-              <div>
-                <p className="font-bold text-left">Assistant</p>
-                <div className="p-3 rounded-2xl bg-gray-200 text-gray-900">
-                  {streamingMessage}
+            <div className="flex items-start gap-3 justify-start">
+              <div className="flex-shrink-0 relative w-9 h-9 rounded-full border border-slate-700/60 bg-slate-900 flex items-center justify-center overflow-hidden">
+                <Image
+                  src="/investai_logo_chat.png"
+                  alt="Assistant"
+                  fill
+                  sizes="36px"
+                  className="object-cover"
+                />
+              </div>
+              <div className="max-w-[80%] flex flex-col">
+                <p className="text-[10px] font-semibold mb-1 tracking-wider text-sky-400 text-left">
+                  Assistente
+                </p>
+                <div className="px-4 py-3 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-slate-100 rounded-tl-none shadow-md">
+                  <SafeMarkdown text={streamingMessage} />
                 </div>
               </div>
             </div>
           )}
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && (
+            <p className="text-xs font-semibold text-rose-400 text-center bg-rose-950/30 border border-rose-900/40 p-2.5 rounded-xl">
+              {error}
+            </p>
+          )}
         </div>
-        <form onSubmit={handleSubmit} className="flex p-4 bg-white border-t">
+        <form onSubmit={handleSubmit} className="flex p-4 bg-slate-950/40 border-t border-slate-800/80 rounded-b-2xl">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            className="flex-grow px-3 py-2 text-gray-900 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-            placeholder="Type your message..."
+            className="flex-grow px-4 py-3 bg-slate-950/80 border border-slate-700/60 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all sm:text-sm"
+            placeholder="Digite sua mensagem..."
           />
           <button
             type="submit"
-            className="px-4 py-2 ml-2 text-white bg-indigo-600 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+            className="px-6 py-3 ml-3 text-sm font-semibold text-white bg-brand-accent hover:bg-brand-accent/90 border border-transparent rounded-xl shadow-lg btn-primary focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-accent cursor-pointer flex items-center justify-center"
           >
-            Send
+            Enviar
           </button>
         </form>
       </div>
