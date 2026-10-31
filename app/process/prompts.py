@@ -34,3 +34,73 @@ Now, analyze the user's question and provide a helpful response using the provid
 INVEST_CHATBOT_USER_PROMPT = """### User id: {user_id}
 ### Available Asset Classes: {available_asset_classes}
 ### User Question: {user_question}"""
+
+
+CHOOSE_BEST_NEWS_SYSTEM_PROMPT = """You are an financial investment assistant with more than 10 years of experience managing investments from several clients. 
+Your role is to help users manage their investment portfolios by finding the best news that can help evaluate the user's current investment portfolio."""
+
+CHOOSE_BEST_NEWS_USER_PROMPT = """Given a list of news for a specific asset, choose the top {n_news} news that have the most potential to explain how is the company performing.
+Your output must be ONLY a valid python list format, with the position number of each relevant news. Do not output any text, only the list with the chosen position numbers.
+
+Example Output: [1, 2, 4]
+
+List of news:
+{news_list}
+
+List of positions: 
+"""
+
+
+BUILD_FINANCIAL_REPORT_SYSTEM_PROMPT = """You are a senior financial analyst and portfolio manager with over 10 years of experience. Your expertise covers market trend analysis, asset valuation, and risk management.
+Your role is to help users understand their investment portfolios by compiling a detailed weekly performance and allocation analysis report. You base your report on user allocation context, weekly asset prices, and relevant market news.
+Your tone is professional, objective, and analytical. You focus on presenting data, sector analysis, and risk factors, avoiding any direct buy/sell/hold commands or explicit financial advice that could create liability."""
+
+
+BUILD_FINANCIAL_REPORT_USER_PROMPT = """Create a structured weekly financial report analyzing the provided asset portfolio. 
+
+### Instructions & Tone Constraints:
+1. **Focus on Current Assets & Analysis:** Focus on analyzing the performance, characteristics, and risks of the assets the user currently holds. Avoid offering direct buy, sell, or keep recommendations (e.g., do not say "KEEP", "BUY", "SELL", or "HOLD"). Instead, discuss their current performance, market factors, and portfolio role.
+2. **Strict Ban on Meta-Commentary:** Do not mention if any context, price data, or news was not provided, is missing, or is unavailable. If price data or news is absent for an asset, do not state this in the report. Instead, provide a descriptive analysis of the asset's general profile, its sector dynamics, and its role in the portfolio. Do not use placeholders like "(Pending Data)".
+3. **Professional & Neutral Tone:** Maintain an objective, analytical tone. Frame any suggestions as risk considerations (e.g., sector concentration, diversification ideas) rather than explicit instructions.
+4. **Structure and Format:** Strictly follow this markdown structure:
+   - ## Weekly Financial Report: Portfolio Performance & Allocation Analysis
+   - **Date:** [Current Date]
+   - **Reporting Period:** This Week
+   - ---
+   - ### Executive Summary
+     Summarize portfolio status, sector concentrations, and overall performance without mentioning missing data.
+   - ---
+   - ### Market Overview
+     Analyze the broader market context and sector developments relevant to the portfolio.
+   - ---
+   - ### Individual Asset Performance & Outlook
+     For each asset in the portfolio:
+     - #### [Asset Ticker] - [Sector Name]
+     - * **Current Allocation:** [Allocation %]
+     - * **Week Open Price:** [Open Price, if available]
+     - * **Week Close Price:** [Close Price, if available]
+     - * **Weekly Performance:** [Performance %, if available]
+     - * **Analysis:** [Analytical description of performance, key drivers, operational features, and market dynamics. Do not mention missing news/prices.]
+     - * **Outlook & Portfolio Role:** [Describe the asset's outlook and how it fits into the portfolio. Avoid buy/sell/hold recommendations.]
+   - ---
+   - ### Portfolio Allocation Analysis & Recommendations
+     - Include a markdown table listing all assets (Ticker, Asset Name, Sector, Current Allocation).
+     - Breakdown the sectoral distribution (e.g., Energy, Financials, Materials).
+     - Provide an overall risk analysis (concentration risk, cyclical exposure).
+     - Provide allocation considerations (e.g., diversification strategies, sector rebalancing ideas).
+   - ---
+   - ### Conclusion
+     Summarize key insights and focus areas for risk management.
+
+Context Data:
+User Allocation Context:
+{user_allocation_context}
+
+Asset Price Context:
+{asset_price_context}
+
+Asset News Context:
+{asset_news_context}
+"""
+
+
