@@ -1,0 +1,569 @@
+"use client";
+import { useState, useEffect, useCallback } from "react";
+import getApiUrl from "../../utils/api";
+import Image from "next/image";
+import Link from "next/link";
+
+/* ── Toast ─────────────────────────────────────────────────────────── */
+const Toast = ({
+  message,
+  type,
+  duration,
+  onDismiss,
+}: {
+  message: string;
+  type: "success" | "error";
+  duration: number;
+  onDismiss: () => void;
+}) => {
+  useEffect(() => {
+    const timer = setTimeout(onDismiss, duration);
+    return () => clearTimeout(timer);
+  }, [duration, onDismiss]);
+
+  const colors =
+    type === "success"
+      ? "bg-emerald-900/90 text-emerald-200 border-emerald-700/50"
+      : "bg-red-900/90 text-red-200 border-red-700/50";
+  const barColor = type === "success" ? "bg-emerald-500" : "bg-red-500";
+  const barBg = type === "success" ? "bg-emerald-950" : "bg-red-950";
+
+  return (
+    <div
+      className={`fixed bottom-5 right-5 ${colors} border backdrop-blur-md p-4 rounded-xl shadow-2xl z-50`}
+    >
+      <div className="flex justify-between items-center gap-4">
+        <span className="font-medium text-sm">{message}</span>
+      </div>
+      <div
+        className={`absolute bottom-0 left-0 w-full ${barBg} h-1 rounded-b-xl overflow-hidden`}
+      >
+        <div
+          className={`${barColor} h-1 animate-shrink`}
+          style={
+            { "--shrink-duration": `${duration}ms` } as React.CSSProperties
+          }
+        />
+      </div>
+    </div>
+  );
+};
+
+/* ── Types ─────────────────────────────────────────────────────────── */
+interface AssetClassAlloc {
+  asset_class: string;
+  current_alloc: number;
+  desired_alloc: number;
+}
+
+interface AssetAlloc {
+  asset_id: number;
+  tick_code: string;
+  asset_name: string;
+  asset_class: string;
+  current_alloc: number;
+  desired_alloc: number;
+}
+
+/* ── Helpers ───────────────────────────────────────────────────────── */
+const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
+
+const ASSET_CLASS_ICONS: Record<string, string> = {
+  ETF: "📊",
+  Stock: "📈",
+  BDR: "🏦",
+  FII: "🏢",
+  "Fixed Income": "🔒",
+  Gold: "🥇",
+  Cripto: "₿",
+};
+
+/* ── Main Page ─────────────────────────────────────────────────────── */
+export default function AllocationsPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
+
+  // Data
+  const [classAllocs, setClassAllocs] = useState<AssetClassAlloc[]>([]);
+  const [assetAllocs, setAssetAllocs] = useState<AssetAlloc[]>([]);
+
+  // Editable copies (desired_alloc only)
+  const [editedClassAllocs, setEditedClassAllocs] = useState<
+    Record<string, string>
+  >({});
+  const [editedAssetAllocs, setEditedAssetAllocs] = useState<
+    Record<number, string>
+  >({});
+
+  // Collapsed sections
+  const [collapsedSections, setCollapsedSections] = useState<
+    Record<string, boolean>
+  >({});
+
+  const [dirty, setDirty] = useState(false);
+
+  /* ── Fetch allocations ───────────────────────────────────────────── */
+  const fetchAllocations = useCallback(async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        window.location.href = "/login";
+        return;
+      }
+      const res = await fetch(`${getApiUrl()}/allocations`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      if (!res.ok) throw new Error("Falha ao carregar alocações");
+      const data = await res.json();
+
+      setClassAllocs(data.asset_class_allocations);
+      setAssetAllocs(data.asset_allocations);
+
+      // Initialize editable state
+      const classEdits: Record<string, string> = {};
+      for (const c of data.asset_class_allocations) {
+        classEdits[c.asset_class] = (c.desired_alloc * 100).toFixed(2);
+      }
+      setEditedClassAllocs(classEdits);
+
+      const assetEdits: Record<number, string> = {};
+      for (const a of data.asset_allocations) {
+        assetEdits[a.asset_id] = (a.desired_alloc * 100).toFixed(2);
+      }
+      setEditedAssetAllocs(assetEdits);
+      setDirty(false);
+    } catch (e: unknown) {
+      setToast({
+        message: e instanceof Error ? e.message : "Falha ao carregar alocações",
+        type: "error",
+      });
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    fetchAllocations();
+  }, [fetchAllocations]);
+
+  /* ── Save allocations ────────────────────────────────────────────── */
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const classPayload = classAllocs.map((c) => ({
+        asset_class: c.asset_class,
+        desired_alloc:
+          parseFloat(editedClassAllocs[c.asset_class] || "0") / 100,
+      }));
+      const assetPayload = assetAllocs.map((a) => ({
+        asset_id: a.asset_id,
+        desired_alloc:
+          parseFloat(editedAssetAllocs[a.asset_id]?.toString() || "0") / 100,
+      }));
+
+      const res = await fetch(`${getApiUrl()}/allocations`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+        body: JSON.stringify({
+          asset_class_allocations: classPayload,
+          asset_allocations: assetPayload,
+        }),
+      });
+
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        throw new Error(error?.detail || "Falha ao salvar alocações");
+      }
+
+      setToast({
+        message: "Alocações salvas com sucesso!",
+        type: "success",
+      });
+      await fetchAllocations();
+    } catch (e: unknown) {
+      setToast({
+        message: e instanceof Error ? e.message : "Falha ao salvar alocações",
+        type: "error",
+      });
+    }
+    setSaving(false);
+  };
+
+  /* ── Handlers ────────────────────────────────────────────────────── */
+  const handleClassChange = (assetClass: string, value: string) => {
+    setEditedClassAllocs((prev) => ({ ...prev, [assetClass]: value }));
+    setDirty(true);
+  };
+
+  const handleAssetChange = (assetId: number, value: string) => {
+    setEditedAssetAllocs((prev) => ({ ...prev, [assetId]: value }));
+    setDirty(true);
+  };
+
+  const toggleSection = (assetClass: string) => {
+    setCollapsedSections((prev) => ({
+      ...prev,
+      [assetClass]: !prev[assetClass],
+    }));
+  };
+
+  // Group assets by class
+  const assetsByClass: Record<string, AssetAlloc[]> = {};
+  for (const a of assetAllocs) {
+    if (!assetsByClass[a.asset_class]) assetsByClass[a.asset_class] = [];
+    assetsByClass[a.asset_class].push(a);
+  }
+
+  // Sum desired class allocs
+  const totalDesiredClass = Object.values(editedClassAllocs).reduce(
+    (sum, v) => sum + (parseFloat(v) || 0),
+    0
+  );
+  const hasInvalidAllocation = [
+    ...Object.values(editedClassAllocs),
+    ...Object.values(editedAssetAllocs),
+  ].some((value) => {
+    const parsed = Number(value);
+    return value.trim() === "" || !Number.isFinite(parsed) || parsed < 0 || parsed > 100;
+  });
+
+  /* ── Render ──────────────────────────────────────────────────────── */
+  return (
+    <div className="flex flex-col items-center justify-start min-h-screen bg-gradient-to-tr from-brand-dark via-slate-900 to-slate-950 text-slate-100 p-4 md:p-8">
+      {/* Header */}
+      <div className="w-full max-w-5xl flex items-center justify-between mb-8">
+        <div className="flex items-center gap-3">
+          <Image
+            src="/investai_icon.png"
+            alt="Logo"
+            width={36}
+            height={36}
+            className="object-contain"
+          />
+          <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">
+            Alocações
+          </h1>
+        </div>
+        <Link
+          href="/chat"
+          className="px-4 py-2 text-sm font-semibold text-slate-300 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded-xl btn-secondary"
+        >
+          ← Voltar ao Chat
+        </Link>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center h-64">
+          <div className="w-8 h-8 border-3 border-brand-accent border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : (
+        <div className="w-full max-w-5xl space-y-8">
+          {/* ═══ ASSET CLASS ALLOCATIONS ═══ */}
+          <section className="bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-slate-950/40 border-b border-slate-800/80">
+              <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                <span className="text-brand-accent">◆</span> Alocação por Classe
+                de Ativo
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Defina a porcentagem desejada para cada classe de ativo.
+                {" "}
+                <span
+                  className={`font-semibold ${
+                    Math.abs(totalDesiredClass - 100) < 0.01
+                      ? "text-emerald-400"
+                      : "text-amber-400"
+                  }`}
+                >
+                  Total: {totalDesiredClass.toFixed(2)}%
+                </span>
+              </p>
+            </div>
+
+            {/* Desktop table header */}
+            <div className="hidden md:grid grid-cols-[2fr_1fr_1fr] gap-4 px-6 py-3 bg-slate-950/20 text-xs font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-800/50">
+              <span>Classe de Ativo</span>
+              <span className="text-center">Alocação Atual</span>
+              <span className="text-center">Alocação Desejada (%)</span>
+            </div>
+
+            <div className="divide-y divide-slate-800/50">
+              {classAllocs.map((c) => (
+                <div
+                  key={c.asset_class}
+                  className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr] gap-2 md:gap-4 px-6 py-4 items-center hover:bg-slate-800/20 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">
+                      {ASSET_CLASS_ICONS[c.asset_class] || "📁"}
+                    </span>
+                    <span className="font-semibold text-white text-sm">
+                      {c.asset_class}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between md:justify-center gap-2">
+                    <span className="text-xs text-slate-400 md:hidden">
+                      Atual:
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <div className="w-20 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-brand-accent rounded-full transition-all duration-500"
+                          style={{
+                            width: `${Math.min(c.current_alloc * 100, 100)}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="text-sm text-slate-300 font-mono min-w-[52px] text-right">
+                        {pct(c.current_alloc)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between md:justify-center gap-2">
+                    <span className="text-xs text-slate-400 md:hidden">
+                      Desejada:
+                    </span>
+                    <div className="relative">
+                      <input
+                        id={`class-alloc-${c.asset_class}`}
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="100"
+                        value={editedClassAllocs[c.asset_class] ?? ""}
+                        onChange={(e) =>
+                          handleClassChange(c.asset_class, e.target.value)
+                        }
+                        className="w-28 px-3 py-2 bg-slate-950/80 border border-slate-700/60 rounded-xl text-white text-sm font-mono text-right focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs pointer-events-none">
+                        %
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {classAllocs.length === 0 && (
+                <p className="px-6 py-5 text-sm text-slate-400">
+                  Nenhuma alocação de classe cadastrada para este usuário.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* ═══ INDIVIDUAL ASSET ALLOCATIONS ═══ */}
+          <section className="bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-slate-950/40 border-b border-slate-800/80">
+              <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                <span className="text-brand-accent">◆</span> Alocação por Ativo
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Defina a porcentagem desejada para cada ativo dentro de sua
+                classe.
+              </p>
+            </div>
+
+            <div className="divide-y divide-slate-800/50">
+              {assetAllocs.length === 0 && (
+                <p className="px-6 py-5 text-sm text-slate-400">
+                  Nenhuma alocação de ativo cadastrada para este usuário.
+                </p>
+              )}
+              {Object.entries(assetsByClass).map(([assetClass, assets]) => {
+                const isCollapsed = collapsedSections[assetClass];
+                const totalDesiredAssets = assets.reduce(
+                  (sum, a) =>
+                    sum +
+                    (parseFloat(
+                      editedAssetAllocs[a.asset_id]?.toString() || "0"
+                    ) || 0),
+                  0
+                );
+
+                return (
+                  <div key={assetClass}>
+                    {/* Group header */}
+                    <button
+                      onClick={() => toggleSection(assetClass)}
+                      className="w-full flex items-center justify-between px-6 py-3.5 bg-slate-950/30 hover:bg-slate-800/30 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">
+                          {ASSET_CLASS_ICONS[assetClass] || "📁"}
+                        </span>
+                        <span className="font-semibold text-white text-sm">
+                          {assetClass}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          ({assets.length}{" "}
+                          {assets.length === 1 ? "ativo" : "ativos"})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`text-xs font-semibold ${
+                            Math.abs(totalDesiredAssets - 100) < 0.01
+                              ? "text-emerald-400"
+                              : "text-amber-400"
+                          }`}
+                        >
+                          Total: {totalDesiredAssets.toFixed(2)}%
+                        </span>
+                        <svg
+                          className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                            isCollapsed ? "" : "rotate-180"
+                          }`}
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="2"
+                            d="M19 9l-7 7-7-7"
+                          />
+                        </svg>
+                      </div>
+                    </button>
+
+                    {/* Assets in group */}
+                    {!isCollapsed && (
+                      <div>
+                        {/* Column headers (desktop) */}
+                        <div className="hidden md:grid grid-cols-[2fr_1.2fr_1fr_1fr] gap-4 px-6 py-2 bg-slate-950/15 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                          <span>Ativo</span>
+                          <span>Nome</span>
+                          <span className="text-center">Atual</span>
+                          <span className="text-center">Desejada (%)</span>
+                        </div>
+
+                        <div className="divide-y divide-slate-800/30">
+                          {assets.map((a) => (
+                            <div
+                              key={a.asset_id}
+                              className="grid grid-cols-1 md:grid-cols-[2fr_1.2fr_1fr_1fr] gap-2 md:gap-4 px-6 py-3 items-center hover:bg-slate-800/15 transition-colors"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-brand-accent text-sm font-bold">
+                                  {a.tick_code}
+                                </span>
+                              </div>
+
+                              <span className="text-xs text-slate-400 truncate hidden md:block">
+                                {a.asset_name}
+                              </span>
+
+                              <div className="flex items-center justify-between md:justify-center gap-2">
+                                <span className="text-xs text-slate-400 md:hidden">
+                                  Atual:
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <div className="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full bg-sky-500 rounded-full transition-all duration-500"
+                                      style={{
+                                        width: `${Math.min(
+                                          a.current_alloc * 100,
+                                          100
+                                        )}%`,
+                                      }}
+                                    />
+                                  </div>
+                                  <span className="text-xs text-slate-300 font-mono min-w-[48px] text-right">
+                                    {pct(a.current_alloc)}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between md:justify-center gap-2">
+                                <span className="text-xs text-slate-400 md:hidden">
+                                  Desejada:
+                                </span>
+                                <div className="relative">
+                                  <input
+                                    id={`asset-alloc-${a.asset_id}`}
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    max="100"
+                                    value={
+                                      editedAssetAllocs[a.asset_id] ?? ""
+                                    }
+                                    onChange={(e) =>
+                                      handleAssetChange(
+                                        a.asset_id,
+                                        e.target.value
+                                      )
+                                    }
+                                    className="w-24 px-3 py-1.5 bg-slate-950/80 border border-slate-700/60 rounded-lg text-white text-xs font-mono text-right focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all"
+                                  />
+                                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 text-[10px] pointer-events-none">
+                                    %
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* ═══ SAVE BUTTON ═══ */}
+          <div className="flex justify-end pb-8">
+            <button
+              id="save-allocation-btn"
+              onClick={handleSave}
+              disabled={saving || !dirty || hasInvalidAllocation}
+              className={`px-8 py-3.5 text-sm font-bold text-white rounded-xl shadow-lg btn-primary focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-accent cursor-pointer transition-all ${
+                saving || !dirty || hasInvalidAllocation
+                  ? "bg-slate-700 cursor-not-allowed opacity-50"
+                  : "bg-brand-accent hover:bg-brand-accent/90"
+              }`}
+            >
+              {saving ? (
+                <span className="flex items-center gap-2">
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  Salvando...
+                </span>
+              ) : (
+                "Save Allocation"
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toast notifications */}
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          duration={3500}
+          onDismiss={() => setToast(null)}
+        />
+      )}
+    </div>
+  );
+}

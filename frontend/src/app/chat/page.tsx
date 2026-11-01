@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import getApiUrl from "../../utils/api";
 import Image from "next/image";
+import Link from "next/link";
 import SafeMarkdown from "./SafeMarkdown";
 
 const UserIcon = ({ onClick }: { onClick: () => void }) => (
@@ -193,6 +194,12 @@ export default function ChatPage() {
             >
               {updateInvestmentsLoading ? "Atualizando..." : "Atualizar Investimentos"}
             </button>
+            <Link
+              href="/allocations"
+              className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700/60 rounded-xl text-center block btn-secondary"
+            >
+              Gerenciar Alocações
+            </Link>
           </div>
           {sidebarMessage && (
             <p className="text-xs font-medium text-sky-400 text-center bg-slate-950/50 py-1.5 px-2 rounded-lg border border-slate-800/50">
