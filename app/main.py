@@ -2,7 +2,9 @@ from app.process.tools import (
     list_available_asset_classes,
     get_investment_allocation,
     execute_investments,
-    update_investments
+    update_investments,
+    get_allocations,
+    save_desired_allocations
 )
 from app.process.prompts import (
     INVEST_CHATBOT_SYSTEM_PROMPT,
@@ -28,13 +30,13 @@ from app.auth.api_auth import (
 )
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import uvicorn
 import os
 from datetime import timedelta
 import json
 from dotenv import load_dotenv
-from typing import Dict, Union
+from typing import Dict, List, Union
 from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv()
@@ -156,6 +158,22 @@ class ChatbotRequest(BaseModel):
 
 class UserRequest(BaseModel):
     user_id: int
+
+
+class AssetClassAllocUpdate(BaseModel):
+    asset_class: str
+    # Allocation values are stored as ratios (for example, 0.25 means 25%).
+    desired_alloc: float = Field(ge=0, le=1)
+
+
+class AssetAllocUpdate(BaseModel):
+    asset_id: int
+    desired_alloc: float = Field(ge=0, le=1)
+
+
+class AllocationsUpdateRequest(BaseModel):
+    asset_class_allocations: List[AssetClassAllocUpdate]
+    asset_allocations: List[AssetAllocUpdate]
 
 
 @app.post("/invest_ai_chat")
@@ -300,6 +318,54 @@ async def clear_user_chat_history(
             )
 
         return {"message": "Chat history cleared successfully."}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/allocations")
+async def fetch_allocations(
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Returns the current and desired allocations for both asset classes
+    and individual assets for the given user.
+    """
+    try:
+        data = get_allocations(user_id=current_user["user_id"])
+        if isinstance(data, dict) and "error" in data:
+            raise HTTPException(status_code=500, detail=data["error"])
+        return data
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/allocations")
+async def update_allocations(
+    request: AllocationsUpdateRequest, current_user: dict = Depends(get_current_user)
+):
+    """
+    Updates desired_alloc for asset classes and individual assets,
+    then calls update_investments to recalculate current allocations.
+    """
+    try:
+        result = save_desired_allocations(
+            user_id=current_user["user_id"],
+            asset_class_allocations=[
+                {"asset_class": a.asset_class, "desired_alloc": a.desired_alloc}
+                for a in request.asset_class_allocations
+            ],
+            asset_allocations=[
+                {"asset_id": a.asset_id, "desired_alloc": a.desired_alloc}
+                for a in request.asset_allocations
+            ],
+        )
+        if isinstance(result, dict) and "error" in result:
+            raise HTTPException(status_code=500, detail=result["error"])
+        return result
     except HTTPException:
         raise
     except Exception as e:

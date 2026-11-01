@@ -44,6 +44,7 @@ def update_asset_class_allocation(user_id: int, asset_class: tuple) -> bool:
                     SELECT investment_value / (
                         SELECT SUM(investment_value)
                         FROM invest_ai.fact_asset_allocation
+                        WHERE user_id = %(user_id)s
                     )
                 )
                 WHERE user_id = %(user_id)s
@@ -300,3 +301,114 @@ def execute_investments(
         if "error" in result:
             return result
         return {"message": "Investments executed successfully."}
+
+
+def get_allocations(user_id: int) -> Dict:
+    """
+    Returns the current and desired allocations for both
+    asset classes and individual assets for a given user.
+    """
+    try:
+        with DatabaseConnection() as db:
+            class_rows = db.execute_query("""
+                SELECT asset_class, current_alloc, desired_alloc
+                FROM invest_ai.fact_asset_class_allocation
+                WHERE user_id = %(user_id)s
+                ORDER BY asset_class;
+            """, {"user_id": user_id})
+
+            asset_rows = db.execute_query("""
+                SELECT fa.asset_id, da.tick_code, da.asset_name, da.asset_class,
+                       fa.current_alloc, fa.desired_alloc
+                FROM invest_ai.fact_asset_allocation AS fa
+                INNER JOIN invest_ai.dim_asset AS da
+                    ON fa.asset_id = da.asset_id
+                WHERE fa.user_id = %(user_id)s
+                ORDER BY da.asset_class, da.tick_code;
+            """, {"user_id": user_id})
+
+        asset_class_allocations = [
+            {
+                "asset_class": row[0],
+                "current_alloc": float(row[1]),
+                "desired_alloc": float(row[2]),
+            }
+            for row in class_rows
+        ]
+
+        asset_allocations = [
+            {
+                "asset_id": row[0],
+                "tick_code": row[1],
+                "asset_name": row[2],
+                "asset_class": row[3],
+                "current_alloc": float(row[4]),
+                "desired_alloc": float(row[5]),
+            }
+            for row in asset_rows
+        ]
+
+        return {
+            "asset_class_allocations": asset_class_allocations,
+            "asset_allocations": asset_allocations,
+        }
+
+    except Exception as e:
+        return {"error": f"Error fetching allocations: {e}"}
+
+
+def save_desired_allocations(
+    user_id: int,
+    asset_class_allocations: list,
+    asset_allocations: list,
+) -> Dict:
+    """
+    Saves new desired_alloc values for both asset classes and individual
+    assets, then calls update_investments to recalculate current_alloc.
+    """
+    try:
+        class_keys = [entry["asset_class"] for entry in asset_class_allocations]
+        asset_keys = [entry["asset_id"] for entry in asset_allocations]
+        if len(class_keys) != len(set(class_keys)):
+            return {"error": "Duplicate asset classes were provided."}
+        if len(asset_keys) != len(set(asset_keys)):
+            return {"error": "Duplicate assets were provided."}
+
+        with DatabaseConnection() as db:
+            for entry in asset_class_allocations:
+                updated = db.execute_query("""
+                    UPDATE invest_ai.fact_asset_class_allocation
+                    SET desired_alloc = %(desired_alloc)s
+                    WHERE user_id = %(user_id)s
+                    AND asset_class = %(asset_class)s
+                    RETURNING asset_class;
+                """, {
+                    "user_id": user_id,
+                    "asset_class": entry["asset_class"],
+                    "desired_alloc": entry["desired_alloc"],
+                })
+                if len(updated) != 1:
+                    raise ValueError(f"Asset class not found: {entry['asset_class']}")
+
+            for entry in asset_allocations:
+                updated = db.execute_query("""
+                    UPDATE invest_ai.fact_asset_allocation
+                    SET desired_alloc = %(desired_alloc)s
+                    WHERE user_id = %(user_id)s
+                    AND asset_id = %(asset_id)s
+                    RETURNING asset_id;
+                """, {
+                    "user_id": user_id,
+                    "asset_id": entry["asset_id"],
+                    "desired_alloc": entry["desired_alloc"],
+                })
+                if len(updated) != 1:
+                    raise ValueError(f"Asset not found: {entry['asset_id']}")
+
+        if not update_investments(user_id):
+            return {"error": "Error updating user investments after saving allocations."}
+
+        return {"message": "Allocations updated successfully."}
+
+    except Exception as e:
+        return {"error": f"Error saving allocations: {e}"}
