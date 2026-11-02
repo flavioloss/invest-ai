@@ -386,8 +386,8 @@ def get_allocations(user_id: int) -> Dict:
             "available_assets": available_assets,
         }
 
-    except Exception as e:
-        return {"error": f"Error fetching allocations: {e}"}
+    except Exception:
+        return {"error": "Não foi possível carregar as alocações. Tente novamente."}
 
 
 def save_desired_allocations(
@@ -412,27 +412,62 @@ def save_desired_allocations(
         class_keys = [entry["asset_class"] for entry in asset_class_allocations]
         asset_keys = [entry["asset_id"] for entry in asset_allocations]
         if len(class_keys) != len(set(class_keys)):
-            return {"error": "Duplicate asset classes were provided."}
+            return {"error": "Há classes de ativos duplicadas na solicitação."}
         if len(asset_keys) != len(set(asset_keys)):
-            return {"error": "Duplicate assets were provided."}
+            return {"error": "Há ativos duplicados na solicitação."}
         if len(add_asset_classes) != len(set(add_asset_classes)):
-            return {"error": "Duplicate asset class additions were provided."}
+            return {"error": "Há classes de ativos duplicadas para inclusão."}
         if len(add_asset_ids) != len(set(add_asset_ids)):
-            return {"error": "Duplicate asset additions were provided."}
+            return {"error": "Há ativos duplicados para inclusão."}
         if len(remove_asset_classes) != len(set(remove_asset_classes)):
-            return {"error": "Duplicate asset class removals were provided."}
+            return {"error": "Há classes de ativos duplicadas para remoção."}
         if len(remove_asset_ids) != len(set(remove_asset_ids)):
-            return {"error": "Duplicate asset removals were provided."}
+            return {"error": "Há ativos duplicados para remoção."}
         if set(remove_asset_classes) & set(class_keys):
-            return {"error": "Removed asset classes cannot also be updated."}
+            return {"error": "Uma classe removida não pode ser alterada na mesma solicitação."}
         if set(remove_asset_ids) & set(asset_keys):
-            return {"error": "Removed assets cannot also be updated."}
+            return {"error": "Um ativo removido não pode ser alterado na mesma solicitação."}
         if set(add_asset_classes) & set(remove_asset_classes):
-            return {"error": "An asset class cannot be added and removed together."}
+            return {"error": "A mesma classe de ativo não pode ser incluída e removida na mesma solicitação."}
         if set(add_asset_ids) & set(remove_asset_ids):
-            return {"error": "An asset cannot be added and removed together."}
+            return {"error": "O mesmo ativo não pode ser incluído e removido na mesma solicitação."}
+
+        allocation_sum_tolerance = 0.000001
+        class_total = sum(float(entry["desired_alloc"]) for entry in asset_class_allocations)
+        if abs(class_total - 1.0) > allocation_sum_tolerance:
+            return {"error": "A soma das alocações desejadas por classe de ativo deve ser exatamente 100%."}
 
         with DatabaseConnection() as db:
+            asset_desired_totals_by_class = {}
+            for entry in asset_allocations:
+                asset_class_rows = db.execute_query("""
+                    SELECT asset_class
+                    FROM invest_ai.dim_asset
+                    WHERE asset_id = %(asset_id)s;
+                """, {"asset_id": entry["asset_id"]})
+                if not asset_class_rows:
+                    return {"error": f"Ativo não encontrado: {entry['asset_id']}."}
+                asset_class = asset_class_rows[0][0]
+                asset_desired_totals_by_class[asset_class] = (
+                    asset_desired_totals_by_class.get(asset_class, 0.0)
+                    + float(entry["desired_alloc"])
+                )
+
+            unbalanced_asset_classes = [
+                asset_class
+                for asset_class, total in asset_desired_totals_by_class.items()
+                if abs(total - 1.0) > allocation_sum_tolerance
+            ]
+            if unbalanced_asset_classes:
+                return {
+                    "error": (
+                        "A soma das alocações desejadas dos ativos deve ser exatamente 100% "
+                        "para cada classe: "
+                        + ", ".join(unbalanced_asset_classes)
+                        + "."
+                    )
+                }
+
             for asset_class in remove_asset_classes:
                 existing_class = db.execute_query("""
                     SELECT 1
@@ -441,7 +476,7 @@ def save_desired_allocations(
                     AND asset_class = %(asset_class)s;
                 """, {"user_id": user_id, "asset_class": asset_class})
                 if not existing_class:
-                    raise ValueError(f"Asset class not found: {asset_class}")
+                    raise ValueError(f"Classe de ativo não encontrada: {asset_class}.")
 
                 db.execute_query("""
                     DELETE FROM invest_ai.fact_asset_allocation AS fa
@@ -476,7 +511,7 @@ def save_desired_allocations(
                     ):
                         # The class removal already deleted this asset row.
                         continue
-                    raise ValueError(f"Asset not found: {asset_id}")
+                    raise ValueError(f"Ativo não encontrado: {asset_id}.")
 
             for asset_class in add_asset_classes:
                 available = db.execute_query("""
@@ -485,7 +520,7 @@ def save_desired_allocations(
                     LIMIT 1;
                 """, {"asset_class": asset_class})
                 if not available:
-                    raise ValueError(f"Asset class is not available: {asset_class}")
+                    raise ValueError(f"Classe de ativo indisponível: {asset_class}.")
 
                 db.execute_query("""
                     INSERT INTO invest_ai.fact_asset_class_allocation (
@@ -501,7 +536,7 @@ def save_desired_allocations(
                     WHERE asset_id = %(asset_id)s;
                 """, {"asset_id": asset_id})
                 if not asset_rows:
-                    raise ValueError(f"Asset is not available: {asset_id}")
+                    raise ValueError(f"Ativo indisponível: {asset_id}.")
                 asset_class = asset_rows[0][0]
 
                 db.execute_query("""
@@ -533,7 +568,7 @@ def save_desired_allocations(
                     "desired_alloc": entry["desired_alloc"],
                 })
                 if len(updated) != 1:
-                    raise ValueError(f"Asset class not found: {entry['asset_class']}")
+                    raise ValueError(f"Classe de ativo não encontrada: {entry['asset_class']}.")
 
             for entry in asset_allocations:
                 updated = db.execute_query("""
@@ -548,12 +583,12 @@ def save_desired_allocations(
                     "desired_alloc": entry["desired_alloc"],
                 })
                 if len(updated) != 1:
-                    raise ValueError(f"Asset not found: {entry['asset_id']}")
+                    raise ValueError(f"Ativo não encontrado: {entry['asset_id']}.")
 
         if not update_investments(user_id):
-            return {"error": "Error updating user investments after saving allocations."}
+            return {"error": "Não foi possível recalcular os investimentos após salvar as alocações."}
 
-        return {"message": "Allocations updated successfully."}
+        return {"message": "Alocações atualizadas com sucesso."}
 
-    except Exception as e:
-        return {"error": f"Error saving allocations: {e}"}
+    except Exception:
+        return {"error": "Não foi possível salvar as alocações. Tente novamente."}

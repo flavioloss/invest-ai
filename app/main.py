@@ -343,8 +343,11 @@ async def fetch_allocations(
         return data
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Não foi possível carregar as alocações. Tente novamente.",
+        )
 
 
 @app.put("/allocations")
@@ -376,8 +379,11 @@ async def update_allocations(
         return result
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Não foi possível salvar as alocações. Tente novamente.",
+        )
 
 
 if __name__ == "__main__":

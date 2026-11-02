@@ -252,6 +252,7 @@ interface AvailableAsset {
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
 const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
+const ALLOCATION_SUM_TOLERANCE = 0.000001;
 
 const ASSET_CLASS_ICONS: Record<string, string> = {
   ETF: "📊",
@@ -349,9 +350,9 @@ export default function AllocationsPage() {
       setPendingAssetClassRemovals([]);
       setPendingAssetRemovals([]);
       setDirty(false);
-    } catch (e: unknown) {
+    } catch {
       setToast({
-        message: e instanceof Error ? e.message : "Falha ao carregar alocações",
+        message: "Não foi possível carregar as alocações. Verifique sua conexão e tente novamente.",
         type: "error",
       });
     }
@@ -385,12 +386,13 @@ export default function AllocationsPage() {
       ),
     })
   );
-  const classTotalExceeded = totalDesiredClass > 100.000001;
-  const assetClassesOverLimit = totalDesiredAssetsByClass
-    .filter(({ total }) => total > 100.000001)
+  const classTotalIsNot100 =
+    Math.abs(totalDesiredClass - 100) > ALLOCATION_SUM_TOLERANCE;
+  const assetClassesNot100 = totalDesiredAssetsByClass
+    .filter(({ total }) => Math.abs(total - 100) > ALLOCATION_SUM_TOLERANCE)
     .map(({ assetClass }) => assetClass);
-  const hasAllocationLimitExceeded =
-    classTotalExceeded || assetClassesOverLimit.length > 0;
+  const hasAllocationTotalMismatch =
+    classTotalIsNot100 || assetClassesNot100.length > 0;
   const hasInvalidAllocation = [
     ...Object.values(editedClassAllocs),
     ...Object.values(editedAssetAllocs),
@@ -422,17 +424,16 @@ export default function AllocationsPage() {
 
   /* ── Save allocations ────────────────────────────────────────────── */
   const handleSave = async () => {
-    if (classTotalExceeded) {
+    if (classTotalIsNot100) {
       setToast({
-        message:
-          "A soma das classes de ativo passou de 100%. Reduza os valores antes de salvar.",
+        message: `A soma das classes de ativo deve ser exatamente 100%. Total atual: ${totalDesiredClass.toFixed(2)}%.`,
         type: "error",
       });
       return;
     }
-    if (assetClassesOverLimit.length > 0) {
+    if (assetClassesNot100.length > 0) {
       setToast({
-        message: `A soma dos ativos em ${assetClassesOverLimit.join(", ")} passou de 100%. Reduza os valores antes de salvar.`,
+        message: `A soma dos ativos em ${assetClassesNot100.join(", ")} deve ser exatamente 100% para cada classe.`,
         type: "error",
       });
       return;
@@ -467,9 +468,19 @@ export default function AllocationsPage() {
         }),
       });
 
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
       if (!res.ok) {
         const error = await res.json().catch(() => null);
-        throw new Error(error?.detail || "Falha ao salvar alocações");
+        const errorMessage =
+          typeof error?.detail === "string"
+            ? error.detail
+            : "Não foi possível salvar as alocações. Tente novamente.";
+        setToast({ message: errorMessage, type: "error" });
+        setSaving(false);
+        return;
       }
 
       setToast({
@@ -477,9 +488,9 @@ export default function AllocationsPage() {
         type: "success",
       });
       await fetchAllocations();
-    } catch (e: unknown) {
+    } catch {
       setToast({
-        message: e instanceof Error ? e.message : "Falha ao salvar alocações",
+        message: "Não foi possível salvar as alocações. Verifique sua conexão e tente novamente.",
         type: "error",
       });
     }
@@ -724,18 +735,16 @@ export default function AllocationsPage() {
                 {" "}
                 <span
                   className={`font-semibold ${
-                    classTotalExceeded
+                    classTotalIsNot100
                       ? "text-red-400"
-                      : Math.abs(totalDesiredClass - 100) < 0.01
-                      ? "text-emerald-400"
-                      : "text-amber-400"
+                      : "text-emerald-400"
                   }`}
                 >
                   Total: {totalDesiredClass.toFixed(2)}%
                 </span>
-                {classTotalExceeded && (
+                {classTotalIsNot100 && (
                   <span className="ml-2 font-semibold text-red-400" role="alert">
-                    O total não pode passar de 100%.
+                    O total deve ser exatamente 100%.
                   </span>
                 )}
               </p>
@@ -964,18 +973,16 @@ export default function AllocationsPage() {
                       <div className="flex items-center gap-3">
                         <span
                           className={`text-xs font-semibold ${
-                            totalDesiredAssets > 100.000001
+                            Math.abs(totalDesiredAssets - 100) > ALLOCATION_SUM_TOLERANCE
                               ? "text-red-400"
-                              : Math.abs(totalDesiredAssets - 100) < 0.01
-                              ? "text-emerald-400"
-                              : "text-amber-400"
+                              : "text-emerald-400"
                           }`}
                         >
                           Total: {totalDesiredAssets.toFixed(2)}%
                         </span>
-                        {totalDesiredAssets > 100.000001 && (
+                        {Math.abs(totalDesiredAssets - 100) > ALLOCATION_SUM_TOLERANCE && (
                           <span className="text-[10px] font-semibold text-red-400">
-                            Limite: 100%
+                            Deve totalizar 100%
                           </span>
                         )}
                         <svg
@@ -1000,7 +1007,7 @@ export default function AllocationsPage() {
                     {!isCollapsed && (
                       <div>
                         {/* Column headers (desktop) */}
-                        <div className="hidden md:grid grid-cols-[2fr_1.2fr_1fr_1fr_auto] gap-4 px-6 py-2 bg-slate-950/15 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        <div className="hidden md:grid grid-cols-[1.5fr_1.7fr_1fr_1fr_auto] gap-4 px-6 py-2 bg-slate-950/15 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                           <span>Ativo</span>
                           <span>Nome</span>
                           <span className="text-center">Atual</span>
@@ -1012,7 +1019,7 @@ export default function AllocationsPage() {
                           {assets.map((a) => (
                             <div
                               key={a.asset_id}
-                              className="grid grid-cols-1 md:grid-cols-[2fr_1.2fr_1fr_1fr_auto] gap-2 md:gap-4 px-6 py-3 items-center hover:bg-slate-800/15 transition-colors"
+                              className="grid grid-cols-1 md:grid-cols-[1.5fr_1.7fr_1fr_1fr_auto] gap-2 md:gap-4 px-6 py-3 items-center hover:bg-slate-800/15 transition-colors"
                             >
                               <div className="flex items-center gap-2">
                                 <span className="font-mono text-brand-accent text-sm font-bold">
@@ -1103,11 +1110,11 @@ export default function AllocationsPage() {
                 Inclusões, remoções e alterações estão pendentes. Elas só serão aplicadas ao clicar em Salvar mudanças.
               </p>
             )}
-            {hasAllocationLimitExceeded && (
+            {hasAllocationTotalMismatch && (
               <p className="max-w-2xl text-right text-sm font-medium text-red-300" role="alert">
-                {classTotalExceeded
-                  ? "A soma das classes de ativo ultrapassou 100%. Reduza os valores antes de salvar."
-                  : `A soma dos ativos em ${assetClassesOverLimit.join(", ")} ultrapassou 100%. Reduza os valores antes de salvar.`}
+                {classTotalIsNot100
+                  ? `A soma das classes de ativo deve ser exatamente 100% (atual: ${totalDesiredClass.toFixed(2)}%).`
+                  : `A soma dos ativos em ${assetClassesNot100.join(", ")} deve ser exatamente 100% para cada classe.`}
               </p>
             )}
             <button
