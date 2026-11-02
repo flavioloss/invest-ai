@@ -50,6 +50,23 @@ const Toast = ({
   );
 };
 
+const RemoveIcon = () => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 20 20"
+    className="h-5 w-5"
+    fill="none"
+  >
+    <circle cx="10" cy="10" r="9" fill="currentColor" />
+    <path
+      d="M6 10h8"
+      stroke="white"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 interface DropdownOption {
   value: string;
   label: string;
@@ -264,7 +281,13 @@ export default function AllocationsPage() {
   const [selectedAssetClassForAsset, setSelectedAssetClassForAsset] =
     useState("");
   const [selectedAssetId, setSelectedAssetId] = useState("");
-  const [including, setIncluding] = useState<"classes" | "assets" | null>(null);
+  const [pendingAssetClassAdds, setPendingAssetClassAdds] = useState<string[]>([]);
+  const [manuallyAddedAssetClasses, setManuallyAddedAssetClasses] =
+    useState<string[]>([]);
+  const [pendingAssetAdds, setPendingAssetAdds] = useState<number[]>([]);
+  const [pendingAssetClassRemovals, setPendingAssetClassRemovals] =
+    useState<string[]>([]);
+  const [pendingAssetRemovals, setPendingAssetRemovals] = useState<number[]>([]);
 
   // Editable copies (desired_alloc only)
   const [editedClassAllocs, setEditedClassAllocs] = useState<
@@ -320,6 +343,11 @@ export default function AllocationsPage() {
         assetEdits[a.asset_id] = (a.desired_alloc * 100).toFixed(2);
       }
       setEditedAssetAllocs(assetEdits);
+      setPendingAssetClassAdds([]);
+      setManuallyAddedAssetClasses([]);
+      setPendingAssetAdds([]);
+      setPendingAssetClassRemovals([]);
+      setPendingAssetRemovals([]);
       setDirty(false);
     } catch (e: unknown) {
       setToast({
@@ -375,11 +403,21 @@ export default function AllocationsPage() {
       parsed > 100
     );
   });
-  const assetClassesWithAvailableAssets = Array.from(
-    new Set(availableAssets.map((asset) => asset.asset_class))
+  const availableAssetsToAdd = availableAssets.filter(
+    (asset) =>
+      !assetAllocs.some((included) => included.asset_id === asset.asset_id) &&
+      !pendingAssetClassRemovals.includes(asset.asset_class)
   );
-  const assetsInSelectedClass = availableAssets.filter(
-    (asset) => asset.asset_class === selectedAssetClassForAsset
+  const assetClassesAvailableToAdd = availableAssetClasses.filter(
+    (assetClass) => !classAllocs.some((included) => included.asset_class === assetClass)
+  );
+  const assetClassesWithAvailableAssets = Array.from(
+    new Set(availableAssetsToAdd.map((asset) => asset.asset_class))
+  );
+  const assetsInSelectedClass = availableAssetsToAdd.filter(
+    (asset) =>
+      asset.asset_class === selectedAssetClassForAsset &&
+      !pendingAssetClassRemovals.includes(asset.asset_class)
   );
 
   /* ── Save allocations ────────────────────────────────────────────── */
@@ -422,6 +460,10 @@ export default function AllocationsPage() {
         body: JSON.stringify({
           asset_class_allocations: classPayload,
           asset_allocations: assetPayload,
+          add_asset_classes: pendingAssetClassAdds,
+          add_asset_ids: pendingAssetAdds,
+          remove_asset_classes: pendingAssetClassRemovals,
+          remove_asset_ids: pendingAssetRemovals,
         }),
       });
 
@@ -444,57 +486,181 @@ export default function AllocationsPage() {
     setSaving(false);
   };
 
-  const includeCatalogItem = async (
+  const stageCatalogItem = (
     itemType: "classes" | "assets",
     payload: { asset_class: string } | { asset_id: number },
     successMessage: string
   ) => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      window.location.href = "/login";
-      return;
+    if (itemType === "classes") {
+      const assetClass = (payload as { asset_class: string }).asset_class;
+      if (!classAllocs.some((item) => item.asset_class === assetClass)) {
+        setClassAllocs((current) => [
+          ...current,
+          { asset_class: assetClass, current_alloc: 0, desired_alloc: 0 },
+        ]);
+        setEditedClassAllocs((current) => ({ ...current, [assetClass]: "0.00" }));
+      }
+      setPendingAssetClassAdds((current) =>
+        current.includes(assetClass) ? current : [...current, assetClass]
+      );
+      setManuallyAddedAssetClasses((current) =>
+        current.includes(assetClass) ? current : [...current, assetClass]
+      );
+      setSelectedAssetClass("");
+    } else {
+      const assetId = (payload as { asset_id: number }).asset_id;
+      const asset = availableAssets.find((item) => item.asset_id === assetId);
+      if (!asset) return;
+
+      if (!assetAllocs.some((item) => item.asset_id === assetId)) {
+        setAssetAllocs((current) => [
+          ...current,
+          { ...asset, current_alloc: 0, desired_alloc: 0 },
+        ]);
+        setEditedAssetAllocs((current) => ({ ...current, [assetId]: "0.00" }));
+      }
+      if (!classAllocs.some((item) => item.asset_class === asset.asset_class)) {
+        setClassAllocs((current) =>
+          current.some((item) => item.asset_class === asset.asset_class)
+            ? current
+            : [
+                ...current,
+                {
+                  asset_class: asset.asset_class,
+                  current_alloc: 0,
+                  desired_alloc: 0,
+                },
+              ]
+        );
+        setEditedClassAllocs((current) => ({
+          ...current,
+          [asset.asset_class]: current[asset.asset_class] ?? "0.00",
+        }));
+        setPendingAssetClassAdds((current) =>
+          current.includes(asset.asset_class)
+            ? current
+            : [...current, asset.asset_class]
+        );
+      }
+      setPendingAssetAdds((current) =>
+        current.includes(assetId) ? current : [...current, assetId]
+      );
+      setSelectedAssetId("");
+      setSelectedAssetClassForAsset("");
     }
 
-    setIncluding(itemType);
-    try {
-      const res = await fetch(`${getApiUrl()}/allocations/${itemType}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
+    setDirty(true);
+    setToast({ message: successMessage, type: "success" });
+  };
 
-      if (res.status === 401) {
-        window.location.href = "/login";
-        return;
-      }
-      if (!res.ok) {
-        const error = await res.json().catch(() => null);
-        throw new Error(error?.detail || "Falha ao incluir item na alocação");
-      }
+  const handleRemoveAsset = (assetId: number) => {
+    if (!window.confirm("Tem certeza que deseja remover?")) return;
 
-      const result = await res.json();
-      await fetchAllocations();
-      setToast({
-        message: result.message || successMessage,
-        type: "success",
-      });
-      if (itemType === "classes") setSelectedAssetClass("");
-      else {
-        setSelectedAssetId("");
-        setSelectedAssetClassForAsset("");
+    const removedAsset = assetAllocs.find((asset) => asset.asset_id === assetId);
+    const wasPendingAddition = pendingAssetAdds.includes(assetId);
+    setAssetAllocs((current) => current.filter((asset) => asset.asset_id !== assetId));
+    setEditedAssetAllocs((current) => {
+      const next = { ...current };
+      delete next[assetId];
+      return next;
+    });
+
+    if (wasPendingAddition) {
+      setPendingAssetAdds((current) => current.filter((id) => id !== assetId));
+      if (
+        removedAsset &&
+        pendingAssetClassAdds.includes(removedAsset.asset_class) &&
+        !manuallyAddedAssetClasses.includes(removedAsset.asset_class) &&
+        !assetAllocs.some(
+          (asset) =>
+            asset.asset_id !== assetId &&
+            asset.asset_class === removedAsset.asset_class
+        )
+      ) {
+        setPendingAssetClassAdds((current) =>
+          current.filter((name) => name !== removedAsset.asset_class)
+        );
+        setClassAllocs((current) =>
+          current.filter((item) => item.asset_class !== removedAsset.asset_class)
+        );
+        setEditedClassAllocs((current) => {
+          const next = { ...current };
+          delete next[removedAsset.asset_class];
+          return next;
+        });
       }
-    } catch (e: unknown) {
-      setToast({
-        message:
-          e instanceof Error ? e.message : "Falha ao incluir item na alocação",
-        type: "error",
-      });
-    } finally {
-      setIncluding(null);
+    } else {
+      setPendingAssetRemovals((current) =>
+        current.includes(assetId) ? current : [...current, assetId]
+      );
     }
+    setDirty(true);
+    setToast({
+      message: "Ativo removido da lista. Clique em Salvar mudanças para confirmar.",
+      type: "success",
+    });
+  };
+
+  const handleRemoveAssetClass = (assetClass: string) => {
+    if (!window.confirm("Tem certeza que deseja remover?")) return;
+
+    const assetsInClass = assetAllocs.filter(
+      (asset) => asset.asset_class === assetClass
+    );
+    const pendingAddedAssetIds = new Set(pendingAssetAdds);
+    const existingAssetIds = assetsInClass
+      .map((asset) => asset.asset_id)
+      .filter((assetId) => !pendingAddedAssetIds.has(assetId));
+
+    setAssetAllocs((current) =>
+      current.filter((asset) => asset.asset_class !== assetClass)
+    );
+    setEditedAssetAllocs((current) => {
+      const next = { ...current };
+      for (const asset of assetsInClass) delete next[asset.asset_id];
+      return next;
+    });
+    setClassAllocs((current) =>
+      current.filter((item) => item.asset_class !== assetClass)
+    );
+    setEditedClassAllocs((current) => {
+      const next = { ...current };
+      delete next[assetClass];
+      return next;
+    });
+
+    setPendingAssetAdds((current) =>
+      current.filter((assetId) => !assetsInClass.some((asset) => asset.asset_id === assetId))
+    );
+    setPendingAssetRemovals((current) =>
+      current.filter((assetId) => !assetsInClass.some((asset) => asset.asset_id === assetId))
+    );
+
+    if (pendingAssetClassAdds.includes(assetClass)) {
+      setPendingAssetClassAdds((current) =>
+        current.filter((name) => name !== assetClass)
+      );
+      setPendingAssetRemovals((current) =>
+        Array.from(new Set([...current, ...existingAssetIds]))
+      );
+    } else {
+      setPendingAssetClassRemovals((current) =>
+        current.includes(assetClass) ? current : [...current, assetClass]
+      );
+    }
+    setManuallyAddedAssetClasses((current) =>
+      current.filter((name) => name !== assetClass)
+    );
+
+    if (selectedAssetClassForAsset === assetClass) {
+      setSelectedAssetClassForAsset("");
+      setSelectedAssetId("");
+    }
+    setDirty(true);
+    setToast({
+      message: `Classe ${assetClass} e seus ativos removidos da lista. Clique em Salvar mudanças para confirmar.`,
+      type: "success",
+    });
   };
 
   /* ── Handlers ────────────────────────────────────────────────────── */
@@ -578,39 +744,30 @@ export default function AllocationsPage() {
                   ariaLabel="Classe de ativo disponível"
                   value={selectedAssetClass}
                   onChange={setSelectedAssetClass}
-                  options={availableAssetClasses.map((assetClass) => ({
+                  options={assetClassesAvailableToAdd.map((assetClass) => ({
                     value: assetClass,
                     label: assetClass,
                   }))}
                   placeholder="Selecione uma classe disponível"
                   emptyMessage="Todas as classes já foram incluídas."
-                  disabled={
-                    dirty || including !== null || availableAssetClasses.length === 0
-                  }
+                  disabled={saving || assetClassesAvailableToAdd.length === 0}
                 />
                 <button
                   type="button"
                   onClick={() =>
-                    includeCatalogItem(
+                    stageCatalogItem(
                       "classes",
                       { asset_class: selectedAssetClass },
-                      `Classe ${selectedAssetClass} adicionada com alocações em 0%.`
+                      `Classe ${selectedAssetClass} preparada com alocações em 0%. Clique em Salvar mudanças para confirmar.`
                     )
                   }
-                  disabled={
-                    dirty || including !== null || !selectedAssetClass
-                  }
+                  disabled={saving || !selectedAssetClass}
                   className="rounded-lg border border-blue-400/40 bg-blue-500/15 px-4 py-2 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {including === "classes" ? "Adicionando..." : "Adicionar classe"}
+                  Adicionar classe
                 </button>
               </div>
-              {dirty && (
-                <p className="mt-2 text-xs text-amber-300">
-                  Salve as alterações atuais antes de incluir outra classe.
-                </p>
-              )}
-              {!dirty && availableAssetClasses.length === 0 && (
+              {assetClassesAvailableToAdd.length === 0 && (
                 <p className="mt-2 text-xs text-slate-500">
                   Todas as classes disponíveis já foram incluídas.
                 </p>
@@ -618,7 +775,7 @@ export default function AllocationsPage() {
             </div>
 
             {/* Desktop table header */}
-            <div className="hidden md:grid grid-cols-[2fr_1fr_1fr] gap-4 px-6 py-3 bg-slate-950/20 text-xs font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-800/50">
+            <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_auto] gap-4 px-6 py-3 bg-slate-950/20 text-xs font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-800/50">
               <span>Classe de Ativo</span>
               <span className="text-center">Alocação Atual</span>
               <span className="text-center">Alocação Desejada (%)</span>
@@ -628,7 +785,7 @@ export default function AllocationsPage() {
               {classAllocs.map((c) => (
                 <div
                   key={c.asset_class}
-                  className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr] gap-2 md:gap-4 px-6 py-4 items-center hover:bg-slate-800/20 transition-colors"
+                  className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_auto] gap-2 md:gap-4 px-6 py-4 items-center hover:bg-slate-800/20 transition-colors"
                 >
                   <div className="flex items-center gap-2">
                     <span className="text-lg">
@@ -657,7 +814,6 @@ export default function AllocationsPage() {
                       </span>
                     </div>
                   </div>
-
                   <div className="flex items-center justify-between md:justify-center gap-2">
                     <span className="text-xs text-slate-400 md:hidden">
                       Desejada:
@@ -681,6 +837,16 @@ export default function AllocationsPage() {
                       </span>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    aria-label={`Remover classe ${c.asset_class}`}
+                    title="Remover classe"
+                    onClick={() => handleRemoveAssetClass(c.asset_class)}
+                    disabled={saving}
+                    className="inline-flex h-8 w-8 items-center justify-center justify-self-start rounded-full text-rose-400 transition hover:bg-rose-500/10 hover:text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-400/60 disabled:cursor-not-allowed disabled:opacity-50 md:justify-self-end"
+                  >
+                    <RemoveIcon />
+                  </button>
                 </div>
               ))}
               {classAllocs.length === 0 && (
@@ -715,9 +881,7 @@ export default function AllocationsPage() {
                   }))}
                   placeholder="Selecione uma classe"
                   emptyMessage="Não há classes com ativos disponíveis."
-                  disabled={
-                    dirty || including !== null || assetClassesWithAvailableAssets.length === 0
-                  }
+                  disabled={saving || assetClassesWithAvailableAssets.length === 0}
                 />
                 <AllocationDropdown
                   ariaLabel="Ativo disponível na classe selecionada"
@@ -734,30 +898,27 @@ export default function AllocationsPage() {
                   }
                   emptyMessage="Todos os ativos desta classe já foram incluídos."
                   disabled={
-                    dirty || including !== null || !selectedAssetClassForAsset || assetsInSelectedClass.length === 0
+                    saving ||
+                    !selectedAssetClassForAsset ||
+                    assetsInSelectedClass.length === 0
                   }
                 />
                 <button
                   type="button"
                   onClick={() =>
-                    includeCatalogItem(
+                    stageCatalogItem(
                       "assets",
                       { asset_id: Number(selectedAssetId) },
-                      "Ativo adicionado com alocação atual e desejada em 0%."
+                      "Ativo preparado na lista com alocação atual e desejada em 0%. Clique em Salvar mudanças para confirmar."
                     )
                   }
-                  disabled={dirty || including !== null || !selectedAssetId}
+                  disabled={saving || !selectedAssetId}
                   className="rounded-lg border border-blue-400/40 bg-blue-500/15 px-4 py-2 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {including === "assets" ? "Adicionando..." : "Adicionar ativo"}
+                  Adicionar ativo
                 </button>
               </div>
-              {dirty && (
-                <p className="mt-2 text-xs text-amber-300">
-                  Salve as alterações atuais antes de incluir outro ativo.
-                </p>
-              )}
-              {!dirty && assetClassesWithAvailableAssets.length === 0 && (
+              {assetClassesWithAvailableAssets.length === 0 && (
                 <p className="mt-2 text-xs text-slate-500">
                   Todos os ativos disponíveis já foram incluídos.
                 </p>
@@ -839,18 +1000,19 @@ export default function AllocationsPage() {
                     {!isCollapsed && (
                       <div>
                         {/* Column headers (desktop) */}
-                        <div className="hidden md:grid grid-cols-[2fr_1.2fr_1fr_1fr] gap-4 px-6 py-2 bg-slate-950/15 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        <div className="hidden md:grid grid-cols-[2fr_1.2fr_1fr_1fr_auto] gap-4 px-6 py-2 bg-slate-950/15 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                           <span>Ativo</span>
                           <span>Nome</span>
                           <span className="text-center">Atual</span>
                           <span className="text-center">Desejada (%)</span>
+                          <span className="text-right">Ação</span>
                         </div>
 
                         <div className="divide-y divide-slate-800/30">
                           {assets.map((a) => (
                             <div
                               key={a.asset_id}
-                              className="grid grid-cols-1 md:grid-cols-[2fr_1.2fr_1fr_1fr] gap-2 md:gap-4 px-6 py-3 items-center hover:bg-slate-800/15 transition-colors"
+                              className="grid grid-cols-1 md:grid-cols-[2fr_1.2fr_1fr_1fr_auto] gap-2 md:gap-4 px-6 py-3 items-center hover:bg-slate-800/15 transition-colors"
                             >
                               <div className="flex items-center gap-2">
                                 <span className="font-mono text-brand-accent text-sm font-bold">
@@ -912,6 +1074,17 @@ export default function AllocationsPage() {
                                   </span>
                                 </div>
                               </div>
+
+                              <button
+                                type="button"
+                                aria-label={`Remover ativo ${a.tick_code}`}
+                                title="Remover ativo"
+                                onClick={() => handleRemoveAsset(a.asset_id)}
+                                disabled={saving}
+                                className="inline-flex h-8 w-8 items-center justify-center justify-self-start rounded-full text-rose-400 transition hover:bg-rose-500/10 hover:text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-400/60 disabled:cursor-not-allowed disabled:opacity-50 md:justify-self-end"
+                              >
+                                <RemoveIcon />
+                              </button>
                             </div>
                           ))}
                         </div>
@@ -925,6 +1098,11 @@ export default function AllocationsPage() {
 
           {/* ═══ SAVE BUTTON ═══ */}
           <div className="flex flex-col items-end gap-3 pb-8">
+            {dirty && (
+              <p className="max-w-2xl text-right text-sm text-amber-200">
+                Inclusões, remoções e alterações estão pendentes. Elas só serão aplicadas ao clicar em Salvar mudanças.
+              </p>
+            )}
             {hasAllocationLimitExceeded && (
               <p className="max-w-2xl text-right text-sm font-medium text-red-300" role="alert">
                 {classTotalExceeded
@@ -948,7 +1126,7 @@ export default function AllocationsPage() {
                   Salvando...
                 </span>
               ) : (
-                "Save Allocation"
+                "Salvar mudanças"
               )}
             </button>
           </div>

@@ -23,14 +23,14 @@ def update_asset_class_allocation(user_id: int, asset_class: tuple) -> bool:
     with DatabaseConnection() as db:
         result = db.execute_query("""
             UPDATE invest_ai.fact_asset_class_allocation
-            SET investment_value = (
+            SET investment_value = COALESCE((
                     SELECT SUM(fa.investment_value)
                     FROM invest_ai.fact_asset_allocation AS fa
                     INNER JOIN invest_ai.dim_asset AS da
                         ON fa.asset_id = da.asset_id
                     WHERE da.asset_class = %(asset_class)s
                     AND fa.user_id = %(user_id)s
-                )
+                ), 0)
             WHERE asset_class = %(asset_class)s
             AND user_id = %(user_id)s
             RETURNING user_id
@@ -40,13 +40,12 @@ def update_asset_class_allocation(user_id: int, asset_class: tuple) -> bool:
 
         result = db.execute_query("""
             UPDATE invest_ai.fact_asset_class_allocation
-                SET current_alloc = (
-                    SELECT investment_value / (
+                SET current_alloc = COALESCE(
+                    investment_value / NULLIF((
                         SELECT SUM(investment_value)
                         FROM invest_ai.fact_asset_allocation
                         WHERE user_id = %(user_id)s
-                    )
-                )
+                    ), 0), 0)
                 WHERE user_id = %(user_id)s
                 AND asset_class = %(asset_class)s
                 RETURNING user_id;
@@ -61,14 +60,14 @@ def update_asset_allocation(user_id: int, asset_class: tuple) -> bool:
     with DatabaseConnection() as db:
         result = db.execute_query("""
             UPDATE invest_ai.fact_asset_allocation AS fa
-            SET current_alloc = fa.investment_value / (
+            SET current_alloc = COALESCE(fa.investment_value / NULLIF((
                 SELECT SUM(fa2.investment_value)
                 FROM invest_ai.fact_asset_allocation fa2
                 INNER JOIN invest_ai.dim_asset da2
                     ON fa2.asset_id = da2.asset_id
                 WHERE da2.asset_class = %(asset_class)s
                 AND fa2.user_id = %(user_id)s
-            )
+            ), 0), 0)
             FROM invest_ai.dim_asset AS da
             WHERE fa.asset_id = da.asset_id
             AND da.asset_class = %(asset_class)s
@@ -76,7 +75,8 @@ def update_asset_allocation(user_id: int, asset_class: tuple) -> bool:
             RETURNING fa.user_id;
         """, {"asset_class": asset_class[0], "user_id": user_id})
     if not result:
-        return False
+        # A user may keep an asset class after removing its final asset.
+        return True
 
     return True
 
@@ -84,12 +84,9 @@ def update_asset_allocation(user_id: int, asset_class: tuple) -> bool:
 def update_investments(user_id: int) -> bool:
     with DatabaseConnection() as db:
         investment_types = db.execute_query("""
-            SELECT DISTINCT da.asset_class
-            FROM invest_ai.dim_asset AS da
-            INNER JOIN invest_ai.fact_asset_allocation AS fa
-                ON fa.asset_id = da.asset_id
-            WHERE fa.user_id = %(user_id)s
-            AND fa.investment_value > 0;
+            SELECT asset_class
+            FROM invest_ai.fact_asset_class_allocation
+            WHERE user_id = %(user_id)s;
         """, {"user_id": user_id})
 
     for asset_class in investment_types:
@@ -393,93 +390,136 @@ def get_allocations(user_id: int) -> Dict:
         return {"error": f"Error fetching allocations: {e}"}
 
 
-def include_asset_class_for_user(user_id: int, asset_class: str) -> Dict:
-    """Adds a catalog asset class to a user's allocation with zero targets."""
-    try:
-        with DatabaseConnection() as db:
-            available = db.execute_query("""
-                SELECT 1
-                FROM invest_ai.dim_asset
-                WHERE asset_class = %(asset_class)s
-                LIMIT 1;
-            """, {"asset_class": asset_class})
-            if not available:
-                return {"error": f"Asset class {asset_class} is not available in the catalog."}
-
-            inserted = db.execute_query("""
-                INSERT INTO invest_ai.fact_asset_class_allocation (
-                    user_id, asset_class, current_alloc, desired_alloc
-                )
-                SELECT %(user_id)s, da.asset_class, 0, 0
-                FROM invest_ai.dim_asset AS da
-                WHERE da.asset_class = %(asset_class)s
-                GROUP BY da.asset_class
-                ON CONFLICT (user_id, asset_class) DO NOTHING
-                RETURNING asset_class;
-            """, {"user_id": user_id, "asset_class": asset_class})
-
-        if inserted:
-            return {"message": f"Classe {asset_class} adicionada à alocação."}
-        return {"message": f"A classe {asset_class} já está incluída."}
-    except Exception as e:
-        return {"error": f"Error adding asset class: {e}"}
-
-
-def include_asset_for_user(user_id: int, asset_id: int) -> Dict:
-    """Adds a catalog asset and its class to a user's allocation at zero."""
-    try:
-        with DatabaseConnection() as db:
-            asset_rows = db.execute_query("""
-                SELECT asset_class
-                FROM invest_ai.dim_asset
-                WHERE asset_id = %(asset_id)s;
-            """, {"asset_id": asset_id})
-            if not asset_rows:
-                return {"error": f"Asset {asset_id} is not available in the catalog."}
-
-            asset_class = asset_rows[0][0]
-            db.execute_query("""
-                INSERT INTO invest_ai.fact_asset_class_allocation (
-                    user_id, asset_class, current_alloc, desired_alloc
-                )
-                VALUES (%(user_id)s, %(asset_class)s, 0, 0)
-                ON CONFLICT (user_id, asset_class) DO NOTHING;
-            """, {"user_id": user_id, "asset_class": asset_class})
-
-            inserted = db.execute_query("""
-                INSERT INTO invest_ai.fact_asset_allocation (
-                    user_id, asset_id, current_alloc, desired_alloc
-                )
-                VALUES (%(user_id)s, %(asset_id)s, 0, 0)
-                ON CONFLICT (user_id, asset_id) DO NOTHING
-                RETURNING asset_id;
-            """, {"user_id": user_id, "asset_id": asset_id})
-
-        if inserted:
-            return {"message": "Ativo adicionado à alocação com alocação atual e desejada em 0%."}
-        return {"message": "Este ativo já está incluído nas alocações do usuário."}
-    except Exception as e:
-        return {"error": f"Error adding asset: {e}"}
-
-
 def save_desired_allocations(
     user_id: int,
     asset_class_allocations: list,
     asset_allocations: list,
+    add_asset_classes: list | None = None,
+    add_asset_ids: list | None = None,
+    remove_asset_classes: list | None = None,
+    remove_asset_ids: list | None = None,
 ) -> Dict:
     """
-    Saves new desired_alloc values for both asset classes and individual
-    assets, then calls update_investments to recalculate current_alloc.
+    Applies staged allocation edits, additions, and removals for one user,
+    then recalculates current allocations.
     """
     try:
+        add_asset_classes = add_asset_classes or []
+        add_asset_ids = add_asset_ids or []
+        remove_asset_classes = remove_asset_classes or []
+        remove_asset_ids = remove_asset_ids or []
+
         class_keys = [entry["asset_class"] for entry in asset_class_allocations]
         asset_keys = [entry["asset_id"] for entry in asset_allocations]
         if len(class_keys) != len(set(class_keys)):
             return {"error": "Duplicate asset classes were provided."}
         if len(asset_keys) != len(set(asset_keys)):
             return {"error": "Duplicate assets were provided."}
+        if len(add_asset_classes) != len(set(add_asset_classes)):
+            return {"error": "Duplicate asset class additions were provided."}
+        if len(add_asset_ids) != len(set(add_asset_ids)):
+            return {"error": "Duplicate asset additions were provided."}
+        if len(remove_asset_classes) != len(set(remove_asset_classes)):
+            return {"error": "Duplicate asset class removals were provided."}
+        if len(remove_asset_ids) != len(set(remove_asset_ids)):
+            return {"error": "Duplicate asset removals were provided."}
+        if set(remove_asset_classes) & set(class_keys):
+            return {"error": "Removed asset classes cannot also be updated."}
+        if set(remove_asset_ids) & set(asset_keys):
+            return {"error": "Removed assets cannot also be updated."}
+        if set(add_asset_classes) & set(remove_asset_classes):
+            return {"error": "An asset class cannot be added and removed together."}
+        if set(add_asset_ids) & set(remove_asset_ids):
+            return {"error": "An asset cannot be added and removed together."}
 
         with DatabaseConnection() as db:
+            for asset_class in remove_asset_classes:
+                existing_class = db.execute_query("""
+                    SELECT 1
+                    FROM invest_ai.fact_asset_class_allocation
+                    WHERE user_id = %(user_id)s
+                    AND asset_class = %(asset_class)s;
+                """, {"user_id": user_id, "asset_class": asset_class})
+                if not existing_class:
+                    raise ValueError(f"Asset class not found: {asset_class}")
+
+                db.execute_query("""
+                    DELETE FROM invest_ai.fact_asset_allocation AS fa
+                    USING invest_ai.dim_asset AS da
+                    WHERE fa.asset_id = da.asset_id
+                    AND fa.user_id = %(user_id)s
+                    AND da.asset_class = %(asset_class)s;
+                """, {"user_id": user_id, "asset_class": asset_class})
+
+                db.execute_query("""
+                    DELETE FROM invest_ai.fact_asset_class_allocation
+                    WHERE user_id = %(user_id)s
+                    AND asset_class = %(asset_class)s;
+                """, {"user_id": user_id, "asset_class": asset_class})
+
+            for asset_id in remove_asset_ids:
+                removed_asset = db.execute_query("""
+                    DELETE FROM invest_ai.fact_asset_allocation
+                    WHERE user_id = %(user_id)s
+                    AND asset_id = %(asset_id)s
+                    RETURNING asset_id;
+                """, {"user_id": user_id, "asset_id": asset_id})
+                if len(removed_asset) != 1:
+                    asset_class_rows = db.execute_query("""
+                        SELECT asset_class
+                        FROM invest_ai.dim_asset
+                        WHERE asset_id = %(asset_id)s;
+                    """, {"asset_id": asset_id})
+                    if (
+                        asset_class_rows
+                        and asset_class_rows[0][0] in remove_asset_classes
+                    ):
+                        # The class removal already deleted this asset row.
+                        continue
+                    raise ValueError(f"Asset not found: {asset_id}")
+
+            for asset_class in add_asset_classes:
+                available = db.execute_query("""
+                    SELECT 1 FROM invest_ai.dim_asset
+                    WHERE asset_class = %(asset_class)s
+                    LIMIT 1;
+                """, {"asset_class": asset_class})
+                if not available:
+                    raise ValueError(f"Asset class is not available: {asset_class}")
+
+                db.execute_query("""
+                    INSERT INTO invest_ai.fact_asset_class_allocation (
+                        user_id, asset_class, current_alloc, desired_alloc
+                    )
+                    VALUES (%(user_id)s, %(asset_class)s, 0, 0)
+                    ON CONFLICT (user_id, asset_class) DO NOTHING;
+                """, {"user_id": user_id, "asset_class": asset_class})
+
+            for asset_id in add_asset_ids:
+                asset_rows = db.execute_query("""
+                    SELECT asset_class FROM invest_ai.dim_asset
+                    WHERE asset_id = %(asset_id)s;
+                """, {"asset_id": asset_id})
+                if not asset_rows:
+                    raise ValueError(f"Asset is not available: {asset_id}")
+                asset_class = asset_rows[0][0]
+
+                db.execute_query("""
+                    INSERT INTO invest_ai.fact_asset_class_allocation (
+                        user_id, asset_class, current_alloc, desired_alloc
+                    )
+                    VALUES (%(user_id)s, %(asset_class)s, 0, 0)
+                    ON CONFLICT (user_id, asset_class) DO NOTHING;
+                """, {"user_id": user_id, "asset_class": asset_class})
+
+                db.execute_query("""
+                    INSERT INTO invest_ai.fact_asset_allocation (
+                        user_id, asset_id, current_alloc, desired_alloc
+                    )
+                    VALUES (%(user_id)s, %(asset_id)s, 0, 0)
+                    ON CONFLICT (user_id, asset_id) DO NOTHING;
+                """, {"user_id": user_id, "asset_id": asset_id})
+
             for entry in asset_class_allocations:
                 updated = db.execute_query("""
                     UPDATE invest_ai.fact_asset_class_allocation
