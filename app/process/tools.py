@@ -327,6 +327,30 @@ def get_allocations(user_id: int) -> Dict:
                 ORDER BY da.asset_class, da.tick_code;
             """, {"user_id": user_id})
 
+            available_class_rows = db.execute_query("""
+                SELECT DISTINCT da.asset_class
+                FROM invest_ai.dim_asset AS da
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM invest_ai.fact_asset_class_allocation AS fca
+                    WHERE fca.user_id = %(user_id)s
+                    AND fca.asset_class = da.asset_class
+                )
+                ORDER BY da.asset_class;
+            """, {"user_id": user_id})
+
+            available_asset_rows = db.execute_query("""
+                SELECT da.asset_id, da.tick_code, da.asset_name, da.asset_class
+                FROM invest_ai.dim_asset AS da
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM invest_ai.fact_asset_allocation AS fa
+                    WHERE fa.user_id = %(user_id)s
+                    AND fa.asset_id = da.asset_id
+                )
+                ORDER BY da.asset_class, da.tick_code;
+            """, {"user_id": user_id})
+
         asset_class_allocations = [
             {
                 "asset_class": row[0],
@@ -348,13 +372,94 @@ def get_allocations(user_id: int) -> Dict:
             for row in asset_rows
         ]
 
+        available_assets = [
+            {
+                "asset_id": row[0],
+                "tick_code": row[1],
+                "asset_name": row[2],
+                "asset_class": row[3],
+            }
+            for row in available_asset_rows
+        ]
+
         return {
             "asset_class_allocations": asset_class_allocations,
             "asset_allocations": asset_allocations,
+            "available_asset_classes": [row[0] for row in available_class_rows],
+            "available_assets": available_assets,
         }
 
     except Exception as e:
         return {"error": f"Error fetching allocations: {e}"}
+
+
+def include_asset_class_for_user(user_id: int, asset_class: str) -> Dict:
+    """Adds a catalog asset class to a user's allocation with zero targets."""
+    try:
+        with DatabaseConnection() as db:
+            available = db.execute_query("""
+                SELECT 1
+                FROM invest_ai.dim_asset
+                WHERE asset_class = %(asset_class)s
+                LIMIT 1;
+            """, {"asset_class": asset_class})
+            if not available:
+                return {"error": f"Asset class {asset_class} is not available in the catalog."}
+
+            inserted = db.execute_query("""
+                INSERT INTO invest_ai.fact_asset_class_allocation (
+                    user_id, asset_class, current_alloc, desired_alloc
+                )
+                SELECT %(user_id)s, da.asset_class, 0, 0
+                FROM invest_ai.dim_asset AS da
+                WHERE da.asset_class = %(asset_class)s
+                GROUP BY da.asset_class
+                ON CONFLICT (user_id, asset_class) DO NOTHING
+                RETURNING asset_class;
+            """, {"user_id": user_id, "asset_class": asset_class})
+
+        if inserted:
+            return {"message": f"Classe {asset_class} adicionada à alocação."}
+        return {"message": f"A classe {asset_class} já está incluída."}
+    except Exception as e:
+        return {"error": f"Error adding asset class: {e}"}
+
+
+def include_asset_for_user(user_id: int, asset_id: int) -> Dict:
+    """Adds a catalog asset and its class to a user's allocation at zero."""
+    try:
+        with DatabaseConnection() as db:
+            asset_rows = db.execute_query("""
+                SELECT asset_class
+                FROM invest_ai.dim_asset
+                WHERE asset_id = %(asset_id)s;
+            """, {"asset_id": asset_id})
+            if not asset_rows:
+                return {"error": f"Asset {asset_id} is not available in the catalog."}
+
+            asset_class = asset_rows[0][0]
+            db.execute_query("""
+                INSERT INTO invest_ai.fact_asset_class_allocation (
+                    user_id, asset_class, current_alloc, desired_alloc
+                )
+                VALUES (%(user_id)s, %(asset_class)s, 0, 0)
+                ON CONFLICT (user_id, asset_class) DO NOTHING;
+            """, {"user_id": user_id, "asset_class": asset_class})
+
+            inserted = db.execute_query("""
+                INSERT INTO invest_ai.fact_asset_allocation (
+                    user_id, asset_id, current_alloc, desired_alloc
+                )
+                VALUES (%(user_id)s, %(asset_id)s, 0, 0)
+                ON CONFLICT (user_id, asset_id) DO NOTHING
+                RETURNING asset_id;
+            """, {"user_id": user_id, "asset_id": asset_id})
+
+        if inserted:
+            return {"message": "Ativo adicionado à alocação com alocação atual e desejada em 0%."}
+        return {"message": "Este ativo já está incluído nas alocações do usuário."}
+    except Exception as e:
+        return {"error": f"Error adding asset: {e}"}
 
 
 def save_desired_allocations(

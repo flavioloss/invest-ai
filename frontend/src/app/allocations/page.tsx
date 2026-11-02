@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import getApiUrl from "../../utils/api";
 import Image from "next/image";
 import Link from "next/link";
@@ -49,6 +50,166 @@ const Toast = ({
   );
 };
 
+interface DropdownOption {
+  value: string;
+  label: string;
+}
+
+const AllocationDropdown = ({
+  options,
+  value,
+  placeholder,
+  ariaLabel,
+  disabled = false,
+  emptyMessage,
+  onChange,
+}: {
+  options: DropdownOption[];
+  value: string;
+  placeholder: string;
+  ariaLabel: string;
+  disabled?: boolean;
+  emptyMessage: string;
+  onChange: (value: string) => void;
+}) => {
+  const [open, setOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const selectedOption = options.find((option) => option.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const updateMenuPosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const spaceBelow = window.innerHeight - rect.bottom - 8;
+      const expectedHeight = Math.min(256, Math.max(48, options.length * 40));
+      const openAbove = spaceBelow < expectedHeight && rect.top > expectedHeight;
+      const maxHeight = Math.max(
+        48,
+        Math.min(256, openAbove ? rect.top - 8 : spaceBelow)
+      );
+
+      setMenuPosition({
+        top: openAbove ? rect.top - maxHeight - 4 : rect.bottom + 4,
+        left: rect.left,
+        width: rect.width,
+        maxHeight,
+      });
+    };
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        target &&
+        !rootRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
+        setOpen(false);
+      }
+    };
+
+    updateMenuPosition();
+    window.addEventListener("resize", updateMenuPosition);
+    window.addEventListener("scroll", updateMenuPosition, true);
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => {
+      window.removeEventListener("resize", updateMenuPosition);
+      window.removeEventListener("scroll", updateMenuPosition, true);
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    };
+  }, [open, options.length]);
+
+  return (
+    <>
+      <div ref={rootRef} className="relative min-w-0 flex-1 font-sans">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={ariaLabel}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={() => setOpen((previous) => !previous)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setOpen(false);
+          }}
+          className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-left text-sm font-sans text-white transition hover:border-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-accent disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <span className="truncate">{selectedOption?.label || placeholder}</span>
+          <svg
+            className={`h-4 w-4 shrink-0 text-slate-300 transition-transform ${open ? "rotate-180" : ""}`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              d="m6 9 6 6 6-6"
+            />
+          </svg>
+        </button>
+      </div>
+      {open && (
+        menuPosition &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-label={ariaLabel}
+            style={{
+              top: menuPosition.top,
+              left: menuPosition.left,
+              width: menuPosition.width,
+              maxHeight: menuPosition.maxHeight,
+            }}
+            className="fixed z-[100] overflow-y-auto rounded-lg border border-slate-600 bg-slate-800 p-1 font-sans shadow-xl"
+          >
+            {options.length === 0 ? (
+              <p className="px-3 py-2 text-sm font-sans text-slate-400">
+                {emptyMessage}
+              </p>
+            ) : (
+              options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                  className={`block w-full rounded-md px-3 py-2 text-left text-sm font-sans transition hover:bg-slate-700 ${
+                    option.value === value
+                      ? "bg-slate-700 text-white"
+                      : "text-slate-200"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))
+            )}
+          </div>,
+          document.body
+        )
+      )}
+    </>
+  );
+};
+
 /* ── Types ─────────────────────────────────────────────────────────── */
 interface AssetClassAlloc {
   asset_class: string;
@@ -59,10 +220,17 @@ interface AssetClassAlloc {
 interface AssetAlloc {
   asset_id: number;
   tick_code: string;
-  asset_name: string;
+  asset_name: string | null;
   asset_class: string;
   current_alloc: number;
   desired_alloc: number;
+}
+
+interface AvailableAsset {
+  asset_id: number;
+  tick_code: string;
+  asset_name: string | null;
+  asset_class: string;
 }
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
@@ -90,6 +258,13 @@ export default function AllocationsPage() {
   // Data
   const [classAllocs, setClassAllocs] = useState<AssetClassAlloc[]>([]);
   const [assetAllocs, setAssetAllocs] = useState<AssetAlloc[]>([]);
+  const [availableAssetClasses, setAvailableAssetClasses] = useState<string[]>([]);
+  const [availableAssets, setAvailableAssets] = useState<AvailableAsset[]>([]);
+  const [selectedAssetClass, setSelectedAssetClass] = useState("");
+  const [selectedAssetClassForAsset, setSelectedAssetClassForAsset] =
+    useState("");
+  const [selectedAssetId, setSelectedAssetId] = useState("");
+  const [including, setIncluding] = useState<"classes" | "assets" | null>(null);
 
   // Editable copies (desired_alloc only)
   const [editedClassAllocs, setEditedClassAllocs] = useState<
@@ -130,6 +305,8 @@ export default function AllocationsPage() {
 
       setClassAllocs(data.asset_class_allocations);
       setAssetAllocs(data.asset_allocations);
+      setAvailableAssetClasses(data.available_asset_classes || []);
+      setAvailableAssets(data.available_assets || []);
 
       // Initialize editable state
       const classEdits: Record<string, string> = {};
@@ -198,6 +375,12 @@ export default function AllocationsPage() {
       parsed > 100
     );
   });
+  const assetClassesWithAvailableAssets = Array.from(
+    new Set(availableAssets.map((asset) => asset.asset_class))
+  );
+  const assetsInSelectedClass = availableAssets.filter(
+    (asset) => asset.asset_class === selectedAssetClassForAsset
+  );
 
   /* ── Save allocations ────────────────────────────────────────────── */
   const handleSave = async () => {
@@ -259,6 +442,59 @@ export default function AllocationsPage() {
       });
     }
     setSaving(false);
+  };
+
+  const includeCatalogItem = async (
+    itemType: "classes" | "assets",
+    payload: { asset_class: string } | { asset_id: number },
+    successMessage: string
+  ) => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      window.location.href = "/login";
+      return;
+    }
+
+    setIncluding(itemType);
+    try {
+      const res = await fetch(`${getApiUrl()}/allocations/${itemType}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        throw new Error(error?.detail || "Falha ao incluir item na alocação");
+      }
+
+      const result = await res.json();
+      await fetchAllocations();
+      setToast({
+        message: result.message || successMessage,
+        type: "success",
+      });
+      if (itemType === "classes") setSelectedAssetClass("");
+      else {
+        setSelectedAssetId("");
+        setSelectedAssetClassForAsset("");
+      }
+    } catch (e: unknown) {
+      setToast({
+        message:
+          e instanceof Error ? e.message : "Falha ao incluir item na alocação",
+        type: "error",
+      });
+    } finally {
+      setIncluding(null);
+    }
   };
 
   /* ── Handlers ────────────────────────────────────────────────────── */
@@ -337,6 +573,48 @@ export default function AllocationsPage() {
                   </span>
                 )}
               </p>
+              <div className="mt-4 flex max-w-2xl flex-col gap-2 sm:flex-row">
+                <AllocationDropdown
+                  ariaLabel="Classe de ativo disponível"
+                  value={selectedAssetClass}
+                  onChange={setSelectedAssetClass}
+                  options={availableAssetClasses.map((assetClass) => ({
+                    value: assetClass,
+                    label: assetClass,
+                  }))}
+                  placeholder="Selecione uma classe disponível"
+                  emptyMessage="Todas as classes já foram incluídas."
+                  disabled={
+                    dirty || including !== null || availableAssetClasses.length === 0
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    includeCatalogItem(
+                      "classes",
+                      { asset_class: selectedAssetClass },
+                      `Classe ${selectedAssetClass} adicionada com alocações em 0%.`
+                    )
+                  }
+                  disabled={
+                    dirty || including !== null || !selectedAssetClass
+                  }
+                  className="rounded-lg border border-blue-400/40 bg-blue-500/15 px-4 py-2 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {including === "classes" ? "Adicionando..." : "Adicionar classe"}
+                </button>
+              </div>
+              {dirty && (
+                <p className="mt-2 text-xs text-amber-300">
+                  Salve as alterações atuais antes de incluir outra classe.
+                </p>
+              )}
+              {!dirty && availableAssetClasses.length === 0 && (
+                <p className="mt-2 text-xs text-slate-500">
+                  Todas as classes disponíveis já foram incluídas.
+                </p>
+              )}
             </div>
 
             {/* Desktop table header */}
@@ -423,6 +701,67 @@ export default function AllocationsPage() {
                 Defina a porcentagem desejada para cada ativo dentro de sua
                 classe.
               </p>
+              <div className="mt-4 flex max-w-3xl flex-col gap-2 sm:flex-row">
+                <AllocationDropdown
+                  ariaLabel="Classe dos ativos disponíveis para inclusão"
+                  value={selectedAssetClassForAsset}
+                  onChange={(value) => {
+                    setSelectedAssetClassForAsset(value);
+                    setSelectedAssetId("");
+                  }}
+                  options={assetClassesWithAvailableAssets.map((assetClass) => ({
+                    value: assetClass,
+                    label: assetClass,
+                  }))}
+                  placeholder="Selecione uma classe"
+                  emptyMessage="Não há classes com ativos disponíveis."
+                  disabled={
+                    dirty || including !== null || assetClassesWithAvailableAssets.length === 0
+                  }
+                />
+                <AllocationDropdown
+                  ariaLabel="Ativo disponível na classe selecionada"
+                  value={selectedAssetId}
+                  onChange={setSelectedAssetId}
+                  options={assetsInSelectedClass.map((asset) => ({
+                    value: String(asset.asset_id),
+                    label: `${asset.tick_code} — ${asset.asset_name || "Sem nome"}`,
+                  }))}
+                  placeholder={
+                    selectedAssetClassForAsset
+                      ? "Selecione um ativo disponível"
+                      : "Selecione uma classe primeiro"
+                  }
+                  emptyMessage="Todos os ativos desta classe já foram incluídos."
+                  disabled={
+                    dirty || including !== null || !selectedAssetClassForAsset || assetsInSelectedClass.length === 0
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    includeCatalogItem(
+                      "assets",
+                      { asset_id: Number(selectedAssetId) },
+                      "Ativo adicionado com alocação atual e desejada em 0%."
+                    )
+                  }
+                  disabled={dirty || including !== null || !selectedAssetId}
+                  className="rounded-lg border border-blue-400/40 bg-blue-500/15 px-4 py-2 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {including === "assets" ? "Adicionando..." : "Adicionar ativo"}
+                </button>
+              </div>
+              {dirty && (
+                <p className="mt-2 text-xs text-amber-300">
+                  Salve as alterações atuais antes de incluir outro ativo.
+                </p>
+              )}
+              {!dirty && assetClassesWithAvailableAssets.length === 0 && (
+                <p className="mt-2 text-xs text-slate-500">
+                  Todos os ativos disponíveis já foram incluídos.
+                </p>
+              )}
             </div>
 
             <div className="divide-y divide-slate-800/50">

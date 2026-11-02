@@ -4,7 +4,9 @@ from app.process.tools import (
     execute_investments,
     update_investments,
     get_allocations,
-    save_desired_allocations
+    save_desired_allocations,
+    include_asset_class_for_user,
+    include_asset_for_user,
 )
 from app.process.prompts import (
     INVEST_CHATBOT_SYSTEM_PROMPT,
@@ -176,6 +178,14 @@ class AllocationsUpdateRequest(BaseModel):
     asset_allocations: List[AssetAllocUpdate]
 
 
+class AssetClassIncludeRequest(BaseModel):
+    asset_class: str
+
+
+class AssetIncludeRequest(BaseModel):
+    asset_id: int = Field(ge=1)
+
+
 @app.post("/invest_ai_chat")
 async def invest_ai_chat(
     request: ChatbotRequest, current_user: dict = Depends(get_current_user)
@@ -341,6 +351,36 @@ async def fetch_allocations(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/allocations/classes")
+async def include_allocation_asset_class(
+    request: AssetClassIncludeRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """Adds a catalog asset class to the authenticated user's allocations."""
+    result = include_asset_class_for_user(
+        user_id=current_user["user_id"],
+        asset_class=request.asset_class,
+    )
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+
+@app.post("/allocations/assets")
+async def include_allocation_asset(
+    request: AssetIncludeRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """Adds a catalog asset to the authenticated user's allocations."""
+    result = include_asset_for_user(
+        user_id=current_user["user_id"],
+        asset_id=request.asset_id,
+    )
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
 
 
 @app.put("/allocations")
