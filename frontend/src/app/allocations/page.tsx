@@ -157,8 +157,66 @@ export default function AllocationsPage() {
     fetchAllocations();
   }, [fetchAllocations]);
 
+  // Group assets by class and calculate each allocation total.
+  const assetsByClass: Record<string, AssetAlloc[]> = {};
+  for (const asset of assetAllocs) {
+    if (!assetsByClass[asset.asset_class]) {
+      assetsByClass[asset.asset_class] = [];
+    }
+    assetsByClass[asset.asset_class].push(asset);
+  }
+
+  const totalDesiredClass = Object.values(editedClassAllocs).reduce(
+    (sum, value) => sum + (parseFloat(value) || 0),
+    0
+  );
+  const totalDesiredAssetsByClass = Object.entries(assetsByClass).map(
+    ([assetClass, assets]) => ({
+      assetClass,
+      total: assets.reduce(
+        (sum, asset) =>
+          sum + (parseFloat(editedAssetAllocs[asset.asset_id] || "0") || 0),
+        0
+      ),
+    })
+  );
+  const classTotalExceeded = totalDesiredClass > 100.000001;
+  const assetClassesOverLimit = totalDesiredAssetsByClass
+    .filter(({ total }) => total > 100.000001)
+    .map(({ assetClass }) => assetClass);
+  const hasAllocationLimitExceeded =
+    classTotalExceeded || assetClassesOverLimit.length > 0;
+  const hasInvalidAllocation = [
+    ...Object.values(editedClassAllocs),
+    ...Object.values(editedAssetAllocs),
+  ].some((value) => {
+    const parsed = Number(value);
+    return (
+      value.trim() === "" ||
+      !Number.isFinite(parsed) ||
+      parsed < 0 ||
+      parsed > 100
+    );
+  });
+
   /* ── Save allocations ────────────────────────────────────────────── */
   const handleSave = async () => {
+    if (classTotalExceeded) {
+      setToast({
+        message:
+          "A soma das classes de ativo passou de 100%. Reduza os valores antes de salvar.",
+        type: "error",
+      });
+      return;
+    }
+    if (assetClassesOverLimit.length > 0) {
+      setToast({
+        message: `A soma dos ativos em ${assetClassesOverLimit.join(", ")} passou de 100%. Reduza os valores antes de salvar.`,
+        type: "error",
+      });
+      return;
+    }
+
     setSaving(true);
     try {
       const classPayload = classAllocs.map((c) => ({
@@ -221,26 +279,6 @@ export default function AllocationsPage() {
     }));
   };
 
-  // Group assets by class
-  const assetsByClass: Record<string, AssetAlloc[]> = {};
-  for (const a of assetAllocs) {
-    if (!assetsByClass[a.asset_class]) assetsByClass[a.asset_class] = [];
-    assetsByClass[a.asset_class].push(a);
-  }
-
-  // Sum desired class allocs
-  const totalDesiredClass = Object.values(editedClassAllocs).reduce(
-    (sum, v) => sum + (parseFloat(v) || 0),
-    0
-  );
-  const hasInvalidAllocation = [
-    ...Object.values(editedClassAllocs),
-    ...Object.values(editedAssetAllocs),
-  ].some((value) => {
-    const parsed = Number(value);
-    return value.trim() === "" || !Number.isFinite(parsed) || parsed < 0 || parsed > 100;
-  });
-
   /* ── Render ──────────────────────────────────────────────────────── */
   return (
     <div className="flex flex-col items-center justify-start min-h-screen bg-gradient-to-tr from-brand-dark via-slate-900 to-slate-950 text-slate-100 p-4 md:p-8">
@@ -284,13 +322,20 @@ export default function AllocationsPage() {
                 {" "}
                 <span
                   className={`font-semibold ${
-                    Math.abs(totalDesiredClass - 100) < 0.01
+                    classTotalExceeded
+                      ? "text-red-400"
+                      : Math.abs(totalDesiredClass - 100) < 0.01
                       ? "text-emerald-400"
                       : "text-amber-400"
                   }`}
                 >
                   Total: {totalDesiredClass.toFixed(2)}%
                 </span>
+                {classTotalExceeded && (
+                  <span className="ml-2 font-semibold text-red-400" role="alert">
+                    O total não pode passar de 100%.
+                  </span>
+                )}
               </p>
             </div>
 
@@ -329,7 +374,7 @@ export default function AllocationsPage() {
                           }}
                         />
                       </div>
-                      <span className="text-sm text-slate-300 font-mono min-w-[52px] text-right">
+                      <span className="text-sm font-semibold text-slate-200 font-mono min-w-[52px] text-right">
                         {pct(c.current_alloc)}
                       </span>
                     </div>
@@ -343,6 +388,7 @@ export default function AllocationsPage() {
                       <input
                         id={`class-alloc-${c.asset_class}`}
                         type="number"
+                        aria-label={`Alocação desejada para ${c.asset_class}, em porcentagem`}
                         step="0.01"
                         min="0"
                         max="100"
@@ -350,9 +396,9 @@ export default function AllocationsPage() {
                         onChange={(e) =>
                           handleClassChange(c.asset_class, e.target.value)
                         }
-                        className="w-28 px-3 py-2 bg-slate-950/80 border border-slate-700/60 rounded-xl text-white text-sm font-mono text-right focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all"
+                        className="allocation-input w-32 px-3 pr-8 py-2 bg-slate-800 border border-slate-600 rounded-xl text-white text-sm font-semibold font-mono text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all"
                       />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs pointer-events-none">
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 text-xs font-semibold pointer-events-none">
                         %
                       </span>
                     </div>
@@ -418,13 +464,20 @@ export default function AllocationsPage() {
                       <div className="flex items-center gap-3">
                         <span
                           className={`text-xs font-semibold ${
-                            Math.abs(totalDesiredAssets - 100) < 0.01
+                            totalDesiredAssets > 100.000001
+                              ? "text-red-400"
+                              : Math.abs(totalDesiredAssets - 100) < 0.01
                               ? "text-emerald-400"
                               : "text-amber-400"
                           }`}
                         >
                           Total: {totalDesiredAssets.toFixed(2)}%
                         </span>
+                        {totalDesiredAssets > 100.000001 && (
+                          <span className="text-[10px] font-semibold text-red-400">
+                            Limite: 100%
+                          </span>
+                        )}
                         <svg
                           className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
                             isCollapsed ? "" : "rotate-180"
@@ -486,7 +539,7 @@ export default function AllocationsPage() {
                                       }}
                                     />
                                   </div>
-                                  <span className="text-xs text-slate-300 font-mono min-w-[48px] text-right">
+                                  <span className="text-sm font-semibold text-slate-200 font-mono min-w-[52px] text-right">
                                     {pct(a.current_alloc)}
                                   </span>
                                 </div>
@@ -500,6 +553,7 @@ export default function AllocationsPage() {
                                   <input
                                     id={`asset-alloc-${a.asset_id}`}
                                     type="number"
+                                    aria-label={`Alocação desejada para ${a.tick_code}, em porcentagem`}
                                     step="0.01"
                                     min="0"
                                     max="100"
@@ -512,9 +566,9 @@ export default function AllocationsPage() {
                                         e.target.value
                                       )
                                     }
-                                    className="w-24 px-3 py-1.5 bg-slate-950/80 border border-slate-700/60 rounded-lg text-white text-xs font-mono text-right focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all"
+                                    className="allocation-input w-32 px-3 pr-8 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white text-sm font-semibold font-mono text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all"
                                   />
-                                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 text-[10px] pointer-events-none">
+                                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 text-xs font-semibold pointer-events-none">
                                     %
                                   </span>
                                 </div>
@@ -531,7 +585,14 @@ export default function AllocationsPage() {
           </section>
 
           {/* ═══ SAVE BUTTON ═══ */}
-          <div className="flex justify-end pb-8">
+          <div className="flex flex-col items-end gap-3 pb-8">
+            {hasAllocationLimitExceeded && (
+              <p className="max-w-2xl text-right text-sm font-medium text-red-300" role="alert">
+                {classTotalExceeded
+                  ? "A soma das classes de ativo ultrapassou 100%. Reduza os valores antes de salvar."
+                  : `A soma dos ativos em ${assetClassesOverLimit.join(", ")} ultrapassou 100%. Reduza os valores antes de salvar.`}
+              </p>
+            )}
             <button
               id="save-allocation-btn"
               onClick={handleSave}

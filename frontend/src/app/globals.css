@@ -40,6 +40,17 @@ input, select, textarea, button, option {
   font-family: inherit;
 }
 
+.allocation-input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.allocation-input::-webkit-inner-spin-button,
+.allocation-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 
 /* Premium micro-interactions and transitions */
 .btn-primary {
