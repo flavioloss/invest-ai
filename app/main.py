@@ -31,9 +31,11 @@ from app.auth.api_auth import (
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
+from datetime import date, timedelta
+from psycopg2 import IntegrityError
+from app.process.db_conn import DatabaseConnection
 import uvicorn
 import os
-from datetime import timedelta
 import json
 from dotenv import load_dotenv
 from typing import Dict, List, Union
@@ -89,6 +91,132 @@ def register_user(user: UserCreate):
 def update_password(update_data: UserPasswordUpdate, current_user: dict = Depends(get_current_user)):
     """Updates a user's password."""
     return update_user_password(current_user["email"], update_data)
+
+
+def require_administrator(current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") != "administrator":
+        raise HTTPException(status_code=403, detail="Acesso restrito a administradores")
+    return current_user
+
+
+class AssetCreate(BaseModel):
+    asset_class: str = Field(min_length=1, max_length=20)
+    tick_code: str = Field(min_length=1, max_length=10)
+    asset_name: str = Field(min_length=1)
+    region: str | None = Field(default=None, max_length=50)
+    sector: str | None = Field(default=None, max_length=50)
+    category: str | None = Field(default=None, max_length=50)
+    company_size: str | None = Field(default=None, max_length=20)
+    currency: str | None = Field(default=None, max_length=10)
+    asset_manager: str | None = Field(default=None, max_length=100)
+    expense_ratio: float | None = Field(default=None, ge=0, le=9.9999)
+    current_price: float | None = Field(default=None, ge=0, le=99999999.99)
+    yearly_rentability: float | None = Field(default=None, ge=-999.99, le=999.99)
+    dividend_yield: float | None = Field(default=None, ge=0, le=999.99)
+    maturity_date: date | None = None
+
+
+@app.get("/admin/users")
+def list_users(_: dict = Depends(require_administrator)):
+    query = """
+        SELECT user_id, user_name, user_email, user_phone, role
+        FROM invest_ai.dim_user
+        ORDER BY user_name NULLS LAST, user_email
+    """
+    with DatabaseConnection() as db:
+        rows = db.execute_query(query)
+    return [
+        {"user_id": row[0], "full_name": row[1], "email": row[2], "phone": row[3], "role": row[4]}
+        for row in rows
+    ]
+
+
+@app.delete("/admin/users/{user_id}")
+def delete_user(user_id: int, current_user: dict = Depends(require_administrator)):
+    if user_id == current_user["user_id"]:
+        raise HTTPException(status_code=400, detail="Não é possível remover a própria conta por esta página")
+    with DatabaseConnection() as db:
+        rows = db.execute_query(
+            "DELETE FROM invest_ai.dim_user WHERE user_id = %s RETURNING user_id",
+            (user_id,),
+        )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    return {"message": "Usuário removido com sucesso"}
+
+
+ASSET_COLUMNS = (
+    "asset_id, asset_class, tick_code, asset_name, region, sector, category, "
+    "company_size, currency, asset_manager, expense_ratio, current_price, "
+    "yearly_rentability, dividend_yield, maturity_date"
+)
+
+
+def asset_row_to_dict(row):
+    return dict(zip(
+        ("asset_id", "asset_class", "tick_code", "asset_name", "region", "sector", "category",
+         "company_size", "currency", "asset_manager", "expense_ratio", "current_price",
+         "yearly_rentability", "dividend_yield", "maturity_date"),
+        row,
+    ))
+
+
+@app.get("/admin/assets")
+def list_assets(_: dict = Depends(require_administrator)):
+    with DatabaseConnection() as db:
+        rows = db.execute_query(
+            f"SELECT {ASSET_COLUMNS} FROM invest_ai.dim_asset ORDER BY asset_class, tick_code"
+        )
+    return [asset_row_to_dict(row) for row in rows]
+
+
+@app.post("/admin/assets")
+def create_asset(asset: AssetCreate, _: dict = Depends(require_administrator)):
+    query = """
+        INSERT INTO invest_ai.dim_asset (
+            asset_class, tick_code, asset_name, region, sector, category, company_size,
+            currency, asset_manager, expense_ratio, current_price, yearly_rentability,
+            dividend_yield, maturity_date
+        ) VALUES (
+            %(asset_class)s, %(tick_code)s, %(asset_name)s, %(region)s, %(sector)s,
+            %(category)s, %(company_size)s, %(currency)s, %(asset_manager)s,
+            %(expense_ratio)s, %(current_price)s, %(yearly_rentability)s,
+            %(dividend_yield)s, %(maturity_date)s
+        )
+        RETURNING asset_id, asset_class, tick_code, asset_name, region, sector, category,
+                  company_size, currency, asset_manager, expense_ratio, current_price,
+                  yearly_rentability, dividend_yield, maturity_date
+    """
+    values = asset.model_dump()
+    values["tick_code"] = values["tick_code"].strip().upper()
+    values["asset_class"] = values["asset_class"].strip()
+    values["asset_name"] = values["asset_name"].strip()
+    try:
+        with DatabaseConnection() as db:
+            rows = db.execute_query(query, values)
+    except IntegrityError as error:
+        if getattr(error, "pgcode", None) == "23505":
+            raise HTTPException(status_code=409, detail="Já existe um ativo dessa classe com esse código")
+        raise HTTPException(status_code=400, detail="Não foi possível salvar o ativo com os dados informados")
+    return asset_row_to_dict(rows[0])
+
+
+@app.delete("/admin/assets/{asset_id}")
+def delete_asset(asset_id: int, _: dict = Depends(require_administrator)):
+    try:
+        with DatabaseConnection() as db:
+            rows = db.execute_query(
+                "DELETE FROM invest_ai.dim_asset WHERE asset_id = %s RETURNING asset_id",
+                (asset_id,),
+            )
+    except IntegrityError:
+        raise HTTPException(
+            status_code=409,
+            detail="Este ativo está vinculado a uma carteira e não pode ser removido.",
+        )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Ativo não encontrado")
+    return {"message": "Ativo removido com sucesso"}
 
 def init_tools():
     return {

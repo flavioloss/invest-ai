@@ -710,10 +710,10 @@ export default function AllocationsPage() {
           </h1>
         </div>
         <Link
-          href="/chat"
+          href="/dashboard"
           className="px-4 py-2 text-sm font-semibold text-slate-300 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded-xl btn-secondary"
         >
-          ← Voltar ao Chat
+          ← Voltar ao Painel
         </Link>
       </div>
 

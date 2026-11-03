@@ -180,6 +180,12 @@ export default function ChatPage() {
             <p className="text-xs text-slate-400 break-all mt-0.5">{userEmail}</p>
           </div>
           <div className="space-y-2 pt-2 border-t border-slate-800/80">
+            <Link
+              href="/dashboard"
+              className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700/60 rounded-xl text-center block btn-secondary"
+            >
+              Voltar ao Painel
+            </Link>
             <button
               onClick={handleClearHistory}
               className="w-full px-4 py-2.5 text-xs font-semibold text-white bg-brand-blue hover:bg-blue-800 rounded-xl cursor-pointer btn-secondary"
