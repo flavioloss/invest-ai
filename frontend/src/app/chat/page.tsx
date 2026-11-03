@@ -234,7 +234,18 @@ export default function ChatPage() {
             />
             <h1 className="text-lg font-bold text-white tracking-tight">Chat InvestAI</h1>
           </div>
-          <UserIcon onClick={() => setIsSidebarOpen(!isSidebarOpen)} />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-800/80 px-2.5 py-2.5 text-[11px] font-semibold text-slate-200 transition hover:border-brand-accent/50 hover:bg-slate-800 hover:text-white sm:gap-2 sm:px-3.5 sm:text-xs"
+            >
+              <svg className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M16 10H5m4 4-4-4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Retornar ao painel
+            </Link>
+            <UserIcon onClick={() => setIsSidebarOpen(!isSidebarOpen)} />
+          </div>
         </div>
         <div className="flex-grow p-6 overflow-y-auto space-y-4 bg-slate-950/20">
           {messages.map((msg, index) => (
