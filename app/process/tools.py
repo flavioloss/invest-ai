@@ -390,6 +390,45 @@ def get_allocations(user_id: int) -> Dict:
         return {"error": "Não foi possível carregar as alocações. Tente novamente."}
 
 
+def get_user_investments(user_id: int) -> Dict:
+    try:
+        with DatabaseConnection() as db:
+            rows = db.execute_query("""
+                SELECT da.asset_class, fa.asset_id, da.tick_code, da.asset_name,
+                       fa.investment_value
+                FROM invest_ai.fact_asset_allocation fa
+                JOIN invest_ai.dim_asset da ON da.asset_id = fa.asset_id
+                WHERE fa.user_id = %(user_id)s
+                ORDER BY da.asset_class, da.tick_code;
+            """, {"user_id": user_id})
+        return {"assets": [{"asset_class": r[0], "asset_id": r[1], "tick_code": r[2],
+                             "asset_name": r[3], "investment_value": float(r[4] or 0)} for r in rows]}
+    except Exception:
+        return {"error": "Não foi possível carregar os investimentos. Tente novamente."}
+
+
+def save_user_investments(user_id: int, investments: list) -> Dict:
+    try:
+        ids = [item["asset_id"] for item in investments]
+        if len(ids) != len(set(ids)):
+            return {"error": "Há ativos duplicados na solicitação."}
+        with DatabaseConnection() as db:
+            for item in investments:
+                updated = db.execute_query("""
+                    UPDATE invest_ai.fact_asset_allocation
+                    SET investment_value = %(investment_value)s
+                    WHERE user_id = %(user_id)s AND asset_id = %(asset_id)s
+                    RETURNING asset_id;
+                """, {"user_id": user_id, **item})
+                if not updated:
+                    raise ValueError("Um ativo não foi encontrado para este usuário.")
+        if not update_investments(user_id):
+            return {"error": "Não foi possível recalcular as alocações atuais."}
+        return {"message": "Investimentos atualizados com sucesso."}
+    except Exception:
+        return {"error": "Não foi possível salvar os investimentos. Tente novamente."}
+
+
 def save_desired_allocations(
     user_id: int,
     asset_class_allocations: list,

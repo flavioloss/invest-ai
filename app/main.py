@@ -5,6 +5,8 @@ from app.process.tools import (
     update_investments,
     get_allocations,
     save_desired_allocations,
+    get_user_investments,
+    save_user_investments,
 )
 from app.process.prompts import (
     INVEST_CHATBOT_SYSTEM_PROMPT,
@@ -308,6 +310,15 @@ class AllocationsUpdateRequest(BaseModel):
     remove_asset_ids: List[int] = Field(default_factory=list)
 
 
+class InvestmentValueUpdate(BaseModel):
+    asset_id: int
+    investment_value: float = Field(ge=0)
+
+
+class InvestmentsUpdateRequest(BaseModel):
+    investments: List[InvestmentValueUpdate]
+
+
 @app.post("/invest_ai_chat")
 async def invest_ai_chat(
     request: ChatbotRequest, current_user: dict = Depends(get_current_user)
@@ -476,6 +487,28 @@ async def fetch_allocations(
             status_code=500,
             detail="Não foi possível carregar as alocações. Tente novamente.",
         )
+
+
+@app.get("/investments")
+async def fetch_user_investments(current_user: dict = Depends(get_current_user)):
+    result = get_user_investments(current_user["user_id"])
+    if "error" in result:
+        raise HTTPException(status_code=500, detail=result["error"])
+    return result
+
+
+@app.put("/investments")
+async def update_user_investments_values(
+    request: InvestmentsUpdateRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    result = save_user_investments(
+        current_user["user_id"],
+        [item.model_dump() for item in request.investments],
+    )
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
 
 
 @app.put("/allocations")

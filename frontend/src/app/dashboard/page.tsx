@@ -20,6 +20,7 @@ function DashboardIcon({ kind }: { kind: "chat" | "allocation" | "settings" }) {
 const actions = [
   { href: "/chat", kind: "chat" as const, number: "01", eyebrow: "IDEIAS E RESPOSTAS", title: "Converse com a InvestAI", description: "Faça perguntas, explore possibilidades e entenda melhor seus investimentos.", cta: "Abrir conversa", color: "emerald" },
   { href: "/allocations", kind: "allocation" as const, number: "02", eyebrow: "SUA ESTRATÉGIA", title: "Atualize sua alocação", description: "Revise a distribuição da carteira e ajuste seus percentuais desejados.", cta: "Ver alocações", color: "sky" },
+  { href: "/investments", kind: "allocation" as const, number: "03", eyebrow: "SUA CARTEIRA", title: "Atualize seus investimentos", description: "Edite o valor investido em cada ativo e acompanhe os totais por classe.", cta: "Ver investimentos", color: "emerald" },
   { href: "/settings", kind: "settings" as const, number: "03", eyebrow: "ACESSO E PREFERÊNCIAS", title: "Configurações", description: "Altere sua senha e, se você for administrador, gerencie usuários e ativos.", cta: "Abrir configurações", color: "amber" },
 ];
 
