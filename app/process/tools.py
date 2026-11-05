@@ -308,7 +308,7 @@ def get_allocations(user_id: int) -> Dict:
     try:
         with DatabaseConnection() as db:
             class_rows = db.execute_query("""
-                SELECT asset_class, current_alloc, desired_alloc
+                SELECT asset_class, current_alloc, desired_alloc, investment_value
                 FROM invest_ai.fact_asset_class_allocation
                 WHERE user_id = %(user_id)s
                 ORDER BY asset_class;
@@ -353,6 +353,7 @@ def get_allocations(user_id: int) -> Dict:
                 "asset_class": row[0],
                 "current_alloc": float(row[1]),
                 "desired_alloc": float(row[2]),
+                "investment_value": float(row[3] or 0),
             }
             for row in class_rows
         ]
