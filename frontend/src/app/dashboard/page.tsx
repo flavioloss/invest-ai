@@ -10,12 +10,13 @@ type AllocationClass = { asset_class: string; current_alloc: number; desired_all
 
 const classDetails: Record<string, { label: string; color: string; currency: "BRL" | "USD" }> = {
   ETF: { label: "ETFs", color: "#6ee7b7", currency: "USD" },
-  Stock: { label: "Ações", color: "#54b8b1", currency: "BRL" },
+  Stock: { label: "Ações", color: "#54b8b1", currency: "USD" },
   FII: { label: "Fundos imobiliários", color: "#83a9c1", currency: "BRL" },
   BDR: { label: "BDRs", color: "#718fa5", currency: "BRL" },
-  "Fixed Income": { label: "Renda fixa", color: "#bbd2d5", currency: "BRL" },
-  Cripto: { label: "Criptoativos", color: "#b19bd2", currency: "BRL" },
-  Gold: { label: "Ouro", color: "#d5b978", currency: "BRL" },
+  "Renda fixa": { label: "Renda fixa", color: "#bbd2d5", currency: "BRL" },
+  Cripto: { label: "Criptoativos", color: "#b19bd2", currency: "USD" },
+  "Government bond": { label: "Títulos públicos", color: "#d5b978", currency: "USD" },
+  "Corporate bond": { label: "Títulos corporativos", color: "#c79b83", currency: "USD" },
 };
 const chartColors = ["#6ee7b7", "#54b8b1", "#83a9c1", "#718fa5", "#bbd2d5", "#b19bd2", "#d5b978"];
 

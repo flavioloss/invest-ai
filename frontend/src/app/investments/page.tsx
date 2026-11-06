@@ -6,7 +6,9 @@ import Link from "next/link";
 import getApiUrl from "../../utils/api";
 
 type Asset = { asset_id: number; asset_class: string; tick_code: string; asset_name: string | null; investment_value: number };
-const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value || 0);
+const USD_ASSET_CLASSES = new Set(["ETF", "Stock", "Cripto", "Government bond", "Corporate bond"]);
+const currencyForClass = (assetClass: string) => USD_ASSET_CLASSES.has(assetClass) ? "USD" : "BRL";
+const money = (value: number, currency: string) => new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(value || 0);
 
 export default function InvestmentsPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -52,12 +54,13 @@ export default function InvestmentsPage() {
       <p className="mb-6 text-sm text-slate-400">Atualize o valor investido em cada ativo. O total de cada classe é calculado automaticamente.</p>
       {loading ? <p className="py-12 text-center text-slate-400">Carregando investimentos...</p> : assets.length === 0 ? <p className="rounded-2xl border border-slate-800 p-6 text-slate-400">Nenhum investimento cadastrado para este usuário.</p> : Object.entries(groups).map(([assetClass, items]) => {
         const rows = items || []; const total = rows.reduce((sum, asset) => sum + (Number(values[asset.asset_id]) || 0), 0);
-        const currency = assetClass === "ETF" ? "US$" : "R$";
+        const currencyCode = currencyForClass(assetClass);
+        const currency = currencyCode === "USD" ? "US$" : "R$";
         const isCollapsed = collapsed[assetClass] ?? false;
         return <section key={assetClass} className="mb-6 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
           <button type="button" onClick={() => setCollapsed((old) => ({ ...old, [assetClass]: !isCollapsed }))} aria-expanded={!isCollapsed} className="flex w-full items-center justify-between bg-slate-950/40 px-6 py-4 text-left hover:bg-slate-800/40">
             <span className="font-bold text-white">{assetClass} <span className="ml-2 text-xs font-normal text-slate-500">({rows.length} ativos)</span></span>
-            <span className="flex items-center gap-3"><span className="text-sm font-semibold text-emerald-300">Total: {money(total)}</span><svg className={`h-4 w-4 text-slate-400 transition-transform ${isCollapsed ? "" : "rotate-180"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 9 6 6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
+            <span className="flex items-center gap-3"><span className="text-sm font-semibold text-emerald-300">Total: {money(total, currencyCode)}</span><svg className={`h-4 w-4 text-slate-400 transition-transform ${isCollapsed ? "" : "rotate-180"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 9 6 6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
           </button>
           {!isCollapsed && <><div className="hidden grid-cols-[1fr_2fr_1fr] gap-4 px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 md:grid"><span>Ativo</span><span>Nome</span><span className="text-right">Valor investido</span></div>
           {rows.map((asset) => <div key={asset.asset_id} className="grid grid-cols-1 items-center gap-3 border-t border-slate-800/50 px-6 py-4 md:grid-cols-[1fr_2fr_1fr]"><span className="font-mono font-bold text-brand-accent">{asset.tick_code}</span><span className="truncate text-sm text-slate-400">{asset.asset_name || "—"}</span><div className="flex items-center justify-end gap-2"><span className="text-sm font-semibold text-slate-300">{currency}</span><div className="relative"><input aria-label={`Valor investido em ${asset.tick_code}`} type="number" min="0" step="0.01" value={values[asset.asset_id] ?? ""} onChange={(event) => { setValues((old) => ({ ...old, [asset.asset_id]: event.target.value })); setDirty(true); }} className="allocation-input w-40 px-3 pr-10 py-2 bg-slate-800 border border-slate-600 rounded-xl text-white text-sm font-semibold font-mono text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-accent focus:border-transparent transition-all"/><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 text-xs font-semibold">,00</span></div></div></div>)}</>}

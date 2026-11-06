@@ -14,24 +14,27 @@ type Asset = {
 };
 type AssetForm = {
   asset_class: string; tick_code: string; asset_name: string; region: string; sector: string;
-  category: string; company_size: string; currency: string; asset_manager: string;
+  category: string; company_size: string; asset_manager: string;
   expense_ratio: string; current_price: string; yearly_rentability: string;
   dividend_yield: string; maturity_date: string;
 };
 type DropdownOption = { value: string; label: string };
 const emptyForm: AssetForm = {
   asset_class: "ETF", tick_code: "", asset_name: "", region: "", sector: "", category: "",
-  company_size: "", currency: "BRL", asset_manager: "", expense_ratio: "", current_price: "",
+  company_size: "", asset_manager: "", expense_ratio: "", current_price: "",
   yearly_rentability: "", dividend_yield: "", maturity_date: "",
 };
 const fieldClass = "mt-2 min-h-11 w-full rounded-xl border border-white/10 bg-[#091722] px-3.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-emerald-200/50 focus:ring-2 focus:ring-emerald-200/10";
 const labelClass = "block text-xs font-medium text-slate-300";
 const asNumber = (value: string) => value === "" ? null : Number(value);
 const assetClasses = [
-  ["ETF", "ETF"], ["Stock", "Ações"], ["FII", "Fundos imobiliários (FII)"],
-  ["BDR", "BDR"], ["Fixed Income", "Renda fixa"], ["Cripto", "Criptoativos"], ["Gold", "Ouro"],
+  ["Renda fixa", "Renda fixa"], ["BDR", "BDR"], ["ETF", "ETF"],
+  ["FII", "Fundos imobiliários (FII)"], ["Stock", "Ações"], ["Cripto", "Criptoativos"],
+  ["Government bond", "Títulos públicos (US$)"], ["Corporate bond", "Títulos corporativos (US$)"],
 ] as const;
 const classLabel = (value: string) => assetClasses.find(([key]) => key === value)?.[1] || value;
+const USD_ASSET_CLASSES = new Set(["ETF", "Stock", "Cripto", "Government bond", "Corporate bond"]);
+const currencyForClass = (assetClass: string) => USD_ASSET_CLASSES.has(assetClass) ? "USD" : "BRL";
 const companySizes: DropdownOption[] = [
   { value: "", label: "Não se aplica" },
   { value: "Large Cap", label: "Grande capitalização" },
@@ -39,13 +42,6 @@ const companySizes: DropdownOption[] = [
   { value: "Small Cap", label: "Pequena capitalização" },
   { value: "Micro Cap", label: "Micro capitalização" },
 ];
-const currencies: DropdownOption[] = [
-  { value: "", label: "Não se aplica" },
-  { value: "BRL", label: "BRL" },
-  { value: "USD", label: "USD" },
-  { value: "EUR", label: "EUR" },
-];
-
 function FormDropdown({ label, value, options, onChange }: {
   label: string; value: string; options: DropdownOption[]; onChange: (value: string) => void;
 }) {
@@ -165,7 +161,7 @@ export default function AdminAssetsPage() {
       asset_class: form.asset_class, tick_code: form.tick_code.trim().toUpperCase(),
       asset_name: form.asset_name.trim(), region: form.region.trim() || null,
       sector: form.sector.trim() || null, category: form.category.trim() || null,
-      company_size: form.company_size || null, currency: form.currency || null,
+      company_size: form.company_size || null, currency: currencyForClass(form.asset_class),
       asset_manager: form.asset_manager.trim() || null, ...numberValues,
       maturity_date: form.maturity_date || null,
     };
@@ -224,7 +220,7 @@ export default function AdminAssetsPage() {
               <label className={labelClass}>Setor <input maxLength={50} value={form.sector} onChange={(e) => setField("sector", e.target.value)} className={fieldClass} placeholder="Ex.: Tecnologia" /></label>
               <label className={labelClass}>Categoria <input maxLength={50} value={form.category} onChange={(e) => setField("category", e.target.value)} className={fieldClass} placeholder="Ex.: Tijolo, Papel" /></label>
               <FormDropdown label="Porte da empresa" value={form.company_size} options={companySizes} onChange={(value) => setField("company_size", value)} />
-              <FormDropdown label="Moeda" value={form.currency} options={currencies} onChange={(value) => setField("currency", value)} />
+              <label className={labelClass}>Moeda <input value={currencyForClass(form.asset_class)} readOnly className={`${fieldClass} cursor-not-allowed opacity-75`} /></label>
               <label className={labelClass}>Gestora <input maxLength={100} value={form.asset_manager} onChange={(e) => setField("asset_manager", e.target.value)} className={fieldClass} placeholder="Nome da gestora" /></label>
               <label className={labelClass}>Taxa de administração <input type="number" min="0" step="0.0001" value={form.expense_ratio} onChange={(e) => setField("expense_ratio", e.target.value)} className={fieldClass} placeholder="Ex.: 0,0003" /></label>
               <label className={labelClass}>Preço atual <input type="number" min="0" step="0.01" value={form.current_price} onChange={(e) => setField("current_price", e.target.value)} className={fieldClass} placeholder="Ex.: 125,50" /></label>
