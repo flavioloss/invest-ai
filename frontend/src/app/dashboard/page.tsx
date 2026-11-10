@@ -76,18 +76,24 @@ export default function DashboardPage() {
   };
 
   const investedClasses = classes.filter((item) => item.current_alloc > 0 || item.investment_value > 0);
-  const allocationTotal = investedClasses.reduce((sum, item) => sum + item.current_alloc, 0);
-  const chartSegments = useMemo(() => {
-    if (allocationTotal <= 0) return "conic-gradient(#243642 0deg 360deg)";
+  const currencyGroups = useMemo(() => (["USD", "BRL"] as const).map((currency) => {
+    const items = investedClasses.filter((item) => (classDetails[item.asset_class]?.currency || "BRL") === currency);
+    const total = items.reduce((sum, item) => sum + (item.investment_value || 0), 0);
     let cursor = 0;
-    const segments = investedClasses.map((item, index) => {
+    const segments = items.filter((item) => item.investment_value > 0).map((item, index) => {
       const start = cursor;
-      cursor += item.current_alloc / allocationTotal * 100;
+      cursor += item.investment_value / total * 100;
       const color = classDetails[item.asset_class]?.color || chartColors[index % chartColors.length];
       return `${color} ${start}% ${cursor}%`;
     });
-    return `conic-gradient(${segments.join(", ")})`;
-  }, [allocationTotal, investedClasses]);
+    return {
+      currency,
+      label: currency === "USD" ? "Dólares" : "Reais",
+      items,
+      total,
+      chartSegments: segments.length ? `conic-gradient(${segments.join(", ")})` : "conic-gradient(#243642 0deg 360deg)",
+    };
+  }), [investedClasses]);
 
   const firstName = user?.full_name?.trim().split(/\s+/)[0] || "investidor";
   const money = (value: number, assetClass: string) => new Intl.NumberFormat("pt-BR", {
@@ -115,24 +121,33 @@ export default function DashboardPage() {
         <section aria-label="Alocação atual por classe" className="mt-8 rounded-[26px] border border-white/[0.1] bg-[#101f2b]/85 p-4 shadow-[0_30px_90px_rgba(0,0,0,.25)] backdrop-blur-xl sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3"><div><div className="text-sm font-medium text-white">Alocação atual</div><div className="mt-1 text-xs text-slate-500">Distribuição e valores registrados por classe</div></div><div className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-[10px] text-slate-400 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300"/>Dados da sua carteira</div></div>
 
-          {error ? <div role="alert" className="rounded-2xl border border-rose-200/15 bg-rose-200/[0.05] px-4 py-5 text-sm text-rose-200">{error}</div> : loading ? <div className="grid min-h-[250px] place-items-center text-sm text-slate-500">Carregando sua alocação…</div> : investedClasses.length === 0 ? <div className="grid min-h-[220px] place-items-center rounded-2xl border border-dashed border-white/[0.1] px-5 text-center"><div><div className="text-sm font-medium text-white">Sua carteira ainda não tem valores registrados</div><p className="mt-2 text-xs leading-5 text-slate-500">Adicione seus investimentos para visualizar a distribuição por classe.</p><Link href="/investments" className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-300 px-4 py-2.5 text-xs font-semibold text-[#092019] transition hover:bg-emerald-200">Atualize seus investimentos <ArrowIcon className="h-3.5 w-3.5"/></Link></div></div> : <div className="grid items-center gap-7 rounded-2xl border border-white/[0.06] bg-[#091722]/75 p-4 sm:gap-9 sm:p-6 md:grid-cols-[minmax(210px,.8fr)_1.2fr]">
-            <div className="flex justify-center">
-              <div role="img" aria-label={`Gráfico da alocação atual: ${investedClasses.map((item) => `${classDetails[item.asset_class]?.label || item.asset_class}, ${(item.current_alloc * 100).toFixed(1)} por cento`).join("; ")}`} className="relative h-[210px] w-[210px] rounded-full p-[14px] shadow-[0_0_60px_rgba(110,231,183,.05)] sm:h-[240px] sm:w-[240px]" style={{ background: chartSegments }}>
-                <div className="grid h-full w-full place-items-center rounded-full border border-white/[0.04] bg-[#091722] text-center"><div><div className="text-[9px] font-medium tracking-[.17em] text-slate-500">CARTEIRA ATUAL</div><div className="mt-2 text-2xl font-medium tracking-[-.05em] text-white">{investedClasses.length}</div><div className="mt-0.5 text-[10px] text-slate-500">{investedClasses.length === 1 ? "classe" : "classes"}</div></div></div>
-              </div>
-            </div>
-            <div className="min-w-0 divide-y divide-white/[0.06]">
-              {investedClasses.map((item, index) => {
-                const details = classDetails[item.asset_class];
-                const color = details?.color || chartColors[index % chartColors.length];
-                const percentage = item.current_alloc * 100;
-                return <div key={item.asset_class} className="py-3 first:pt-0 last:pb-0 sm:py-3.5">
-                  <div className="flex items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-2.5"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="truncate text-xs text-slate-300">{details?.label || item.asset_class}</span></div><span className="shrink-0 text-xs font-medium tabular-nums text-slate-200">{percentage.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span></div>
-                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]"><div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.max(0, Math.min(percentage, 100))}%`, backgroundColor: color }}/></div>
-                  <div className="mt-2 text-right text-[11px] tabular-nums text-slate-500">{money(item.investment_value, item.asset_class)}</div>
-                </div>;
-              })}
-            </div>
+          {error ? <div role="alert" className="rounded-2xl border border-rose-200/15 bg-rose-200/[0.05] px-4 py-5 text-sm text-rose-200">{error}</div> : loading ? <div className="grid min-h-[250px] place-items-center text-sm text-slate-500">Carregando sua alocação…</div> : <div className="grid gap-4 md:grid-cols-2">
+            {investedClasses.length === 0 && <div className="rounded-2xl border border-dashed border-white/[0.1] px-5 py-5 text-center md:col-span-2"><div className="text-sm font-medium text-white">Sua carteira ainda não tem valores registrados</div><p className="mt-2 text-xs leading-5 text-slate-500">Adicione seus investimentos para visualizar a distribuição por classe.</p><Link href="/investments" className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-300 px-4 py-2.5 text-xs font-semibold text-[#092019] transition hover:bg-emerald-200">Atualize seus investimentos <ArrowIcon className="h-3.5 w-3.5"/></Link></div>}
+            {currencyGroups.map((group) => <div key={group.currency} className="flex min-w-0 flex-col rounded-2xl border border-white/[0.06] bg-[#091722]/75 p-4 sm:p-5">
+              <h3 className="text-xs font-medium uppercase tracking-[.12em] text-slate-300">{group.label} <span className="text-slate-500">({group.currency})</span></h3>
+              {group.items.length === 0 ? <div className="grid min-h-[210px] place-items-center text-xs text-slate-500">Nenhum investimento registrado em {group.label.toLowerCase()}.</div> : <>
+                <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+                  <div className="flex shrink-0 justify-center sm:w-[46%]">
+                    <div role="img" aria-label={`Gráfico de alocação em ${group.label}: ${group.items.map((item) => `${classDetails[item.asset_class]?.label || item.asset_class}, ${group.total > 0 ? ((item.investment_value || 0) / group.total * 100).toFixed(1) : "0.0"} por cento`).join("; ")}`} className="relative h-[190px] w-[190px] rounded-full p-[13px] shadow-[0_0_60px_rgba(110,231,183,.05)]" style={{ background: group.chartSegments }}>
+                      <div className="grid h-full w-full place-items-center rounded-full border border-white/[0.04] bg-[#091722] text-center"><div><div className="text-[9px] font-medium tracking-[.17em] text-slate-500">TOTAL {group.currency}</div><div className="mt-2 text-lg font-medium tracking-[-.04em] text-white">{group.total.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}</div><div className="mt-0.5 text-[10px] text-slate-500">{group.currency}</div></div></div>
+                    </div>
+                  </div>
+                  <div className="min-w-0 w-full divide-y divide-white/[0.06]">
+                    {group.items.map((item, index) => {
+                      const details = classDetails[item.asset_class];
+                      const color = details?.color || chartColors[index % chartColors.length];
+                      const percentage = group.total > 0 ? (item.investment_value || 0) / group.total * 100 : 0;
+                      return <div key={item.asset_class} className="py-3 first:pt-0 last:pb-0">
+                        <div className="flex items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-2.5"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }}/><span className="truncate text-xs text-slate-300">{details?.label || item.asset_class}</span></div><span className="shrink-0 text-xs font-medium tabular-nums text-slate-200">{percentage.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span></div>
+                        <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]"><div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.max(0, Math.min(percentage, 100))}%`, backgroundColor: color }}/></div>
+                        <div className="mt-2 text-right text-[11px] tabular-nums text-slate-500">{money(item.investment_value, item.asset_class)}</div>
+                      </div>;
+                    })}
+                  </div>
+                </div>
+              </>}
+              <div className="mt-5 flex items-center justify-between border-t border-white/[0.08] pt-4"><span className="text-xs font-medium text-slate-400">Total em {group.label.toLowerCase()}</span><span className="text-sm font-semibold tabular-nums text-white">{new Intl.NumberFormat("pt-BR", { style: "currency", currency: group.currency }).format(group.total)}</span></div>
+            </div>)}
           </div>}
           <p className="mt-4 text-[10px] leading-4 text-slate-600">Valores conforme os investimentos registrados na sua conta. Atualize os valores para manter a visão da carteira em dia.</p>
         </section>
