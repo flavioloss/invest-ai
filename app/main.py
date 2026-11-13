@@ -5,6 +5,8 @@ from app.process.tools import (
     update_investments,
     get_allocations,
     save_desired_allocations,
+    get_user_investments,
+    save_user_investments,
 )
 from app.process.prompts import (
     INVEST_CHATBOT_SYSTEM_PROMPT,
@@ -146,9 +148,9 @@ def delete_user(user_id: int, current_user: dict = Depends(require_administrator
 
 
 ASSET_COLUMNS = (
-    "asset_id, asset_class, tick_code, asset_name, region, sector, category, "
-    "company_size, currency, asset_manager, expense_ratio, current_price, "
-    "yearly_rentability, dividend_yield, maturity_date"
+    "da.asset_id, ac.asset_class_name, da.tick_code, da.asset_name, da.region, da.sector, da.category, "
+    "da.company_size, da.currency, da.asset_manager, da.expense_ratio, da.current_price, "
+    "da.yearly_rentability, da.dividend_yield, da.maturity_date"
 )
 
 
@@ -165,7 +167,10 @@ def asset_row_to_dict(row):
 def list_assets(_: dict = Depends(require_administrator)):
     with DatabaseConnection() as db:
         rows = db.execute_query(
-            f"SELECT {ASSET_COLUMNS} FROM invest_ai.dim_asset ORDER BY asset_class, tick_code"
+            f"SELECT {ASSET_COLUMNS} FROM invest_ai.dim_asset AS da "
+            "INNER JOIN invest_ai.dim_asset_class AS ac "
+            "ON ac.asset_class_id = da.asset_class_id "
+            "ORDER BY ac.asset_class_name, da.tick_code"
         )
     return [asset_row_to_dict(row) for row in rows]
 
@@ -173,19 +178,26 @@ def list_assets(_: dict = Depends(require_administrator)):
 @app.post("/admin/assets")
 def create_asset(asset: AssetCreate, _: dict = Depends(require_administrator)):
     query = """
-        INSERT INTO invest_ai.dim_asset (
-            asset_class, tick_code, asset_name, region, sector, category, company_size,
+        WITH inserted AS (
+          INSERT INTO invest_ai.dim_asset (
+            asset_class_id, tick_code, asset_name, region, sector, category, company_size,
             currency, asset_manager, expense_ratio, current_price, yearly_rentability,
             dividend_yield, maturity_date
-        ) VALUES (
-            %(asset_class)s, %(tick_code)s, %(asset_name)s, %(region)s, %(sector)s,
+          ) SELECT ac.asset_class_id, %(tick_code)s, %(asset_name)s, %(region)s, %(sector)s,
             %(category)s, %(company_size)s, %(currency)s, %(asset_manager)s,
             %(expense_ratio)s, %(current_price)s, %(yearly_rentability)s,
             %(dividend_yield)s, %(maturity_date)s
-        )
-        RETURNING asset_id, asset_class, tick_code, asset_name, region, sector, category,
+          FROM invest_ai.dim_asset_class AS ac
+          WHERE ac.asset_class_name = %(asset_class)s
+          RETURNING asset_id, asset_class_id, tick_code, asset_name, region, sector, category,
                   company_size, currency, asset_manager, expense_ratio, current_price,
                   yearly_rentability, dividend_yield, maturity_date
+        )
+        SELECT i.asset_id, ac.asset_class_name, i.tick_code, i.asset_name, i.region, i.sector,
+               i.category, i.company_size, i.currency, i.asset_manager, i.expense_ratio,
+               i.current_price, i.yearly_rentability, i.dividend_yield, i.maturity_date
+        FROM inserted AS i
+        INNER JOIN invest_ai.dim_asset_class AS ac ON ac.asset_class_id = i.asset_class_id
     """
     values = asset.model_dump()
     values["tick_code"] = values["tick_code"].strip().upper()
@@ -198,6 +210,8 @@ def create_asset(asset: AssetCreate, _: dict = Depends(require_administrator)):
         if getattr(error, "pgcode", None) == "23505":
             raise HTTPException(status_code=409, detail="Já existe um ativo dessa classe com esse código")
         raise HTTPException(status_code=400, detail="Não foi possível salvar o ativo com os dados informados")
+    if not rows:
+        raise HTTPException(status_code=400, detail="Classe de ativo não encontrada")
     return asset_row_to_dict(rows[0])
 
 
@@ -306,6 +320,15 @@ class AllocationsUpdateRequest(BaseModel):
     add_asset_ids: List[int] = Field(default_factory=list)
     remove_asset_classes: List[str] = Field(default_factory=list)
     remove_asset_ids: List[int] = Field(default_factory=list)
+
+
+class InvestmentValueUpdate(BaseModel):
+    asset_id: int
+    investment_value: float = Field(ge=0)
+
+
+class InvestmentsUpdateRequest(BaseModel):
+    investments: List[InvestmentValueUpdate]
 
 
 @app.post("/invest_ai_chat")
@@ -476,6 +499,28 @@ async def fetch_allocations(
             status_code=500,
             detail="Não foi possível carregar as alocações. Tente novamente.",
         )
+
+
+@app.get("/investments")
+async def fetch_user_investments(current_user: dict = Depends(get_current_user)):
+    result = get_user_investments(current_user["user_id"])
+    if "error" in result:
+        raise HTTPException(status_code=500, detail=result["error"])
+    return result
+
+
+@app.put("/investments")
+async def update_user_investments_values(
+    request: InvestmentsUpdateRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    result = save_user_investments(
+        current_user["user_id"],
+        [item.model_dump() for item in request.investments],
+    )
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
 
 
 @app.put("/allocations")

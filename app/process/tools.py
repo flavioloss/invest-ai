@@ -8,9 +8,11 @@ def list_available_asset_classes(user_id: int) -> list:
     """
     with DatabaseConnection() as db:
         result = db.execute_query("""
-            SELECT DISTINCT asset_class
-            FROM invest_ai.fact_asset_class_allocation
-            WHERE user_id = %(user_id)s;
+            SELECT DISTINCT ac.asset_class_name
+            FROM invest_ai.fact_asset_class_allocation AS fca
+            INNER JOIN invest_ai.dim_asset_class AS ac
+                ON ac.asset_class_id = fca.asset_class_id
+            WHERE fca.user_id = %(user_id)s;
         """, {"user_id": user_id})
 
     if result is None:
@@ -22,17 +24,19 @@ def list_available_asset_classes(user_id: int) -> list:
 def update_asset_class_allocation(user_id: int, asset_class: tuple) -> bool:
     with DatabaseConnection() as db:
         result = db.execute_query("""
-            UPDATE invest_ai.fact_asset_class_allocation
+            UPDATE invest_ai.fact_asset_class_allocation AS fca
             SET investment_value = COALESCE((
                     SELECT SUM(fa.investment_value)
                     FROM invest_ai.fact_asset_allocation AS fa
                     INNER JOIN invest_ai.dim_asset AS da
                         ON fa.asset_id = da.asset_id
-                    WHERE da.asset_class = %(asset_class)s
+                    WHERE da.asset_class_id = fca.asset_class_id
                     AND fa.user_id = %(user_id)s
                 ), 0)
-            WHERE asset_class = %(asset_class)s
-            AND user_id = %(user_id)s
+            FROM invest_ai.dim_asset_class AS ac
+            WHERE fca.asset_class_id = ac.asset_class_id
+            AND ac.asset_class_name = %(asset_class)s
+            AND fca.user_id = %(user_id)s
             RETURNING user_id
         """, {"asset_class": asset_class[0], "user_id": user_id})
         if not result:
@@ -47,7 +51,10 @@ def update_asset_class_allocation(user_id: int, asset_class: tuple) -> bool:
                         WHERE user_id = %(user_id)s
                     ), 0), 0)
                 WHERE user_id = %(user_id)s
-                AND asset_class = %(asset_class)s
+                AND asset_class_id = (
+                    SELECT asset_class_id FROM invest_ai.dim_asset_class
+                    WHERE asset_class_name = %(asset_class)s
+                )
                 RETURNING user_id;
         """, {"user_id": user_id, "asset_class": asset_class[0]})
         if not result:
@@ -65,12 +72,18 @@ def update_asset_allocation(user_id: int, asset_class: tuple) -> bool:
                 FROM invest_ai.fact_asset_allocation fa2
                 INNER JOIN invest_ai.dim_asset da2
                     ON fa2.asset_id = da2.asset_id
-                WHERE da2.asset_class = %(asset_class)s
+                WHERE da2.asset_class_id = (
+                    SELECT asset_class_id FROM invest_ai.dim_asset_class
+                    WHERE asset_class_name = %(asset_class)s
+                )
                 AND fa2.user_id = %(user_id)s
             ), 0), 0)
             FROM invest_ai.dim_asset AS da
             WHERE fa.asset_id = da.asset_id
-            AND da.asset_class = %(asset_class)s
+            AND da.asset_class_id = (
+                SELECT asset_class_id FROM invest_ai.dim_asset_class
+                WHERE asset_class_name = %(asset_class)s
+            )
             AND fa.user_id = %(user_id)s
             RETURNING fa.user_id;
         """, {"asset_class": asset_class[0], "user_id": user_id})
@@ -84,9 +97,11 @@ def update_asset_allocation(user_id: int, asset_class: tuple) -> bool:
 def update_investments(user_id: int) -> bool:
     with DatabaseConnection() as db:
         investment_types = db.execute_query("""
-            SELECT asset_class
-            FROM invest_ai.fact_asset_class_allocation
-            WHERE user_id = %(user_id)s;
+            SELECT ac.asset_class_name
+            FROM invest_ai.fact_asset_class_allocation AS fca
+            INNER JOIN invest_ai.dim_asset_class AS ac
+                ON ac.asset_class_id = fca.asset_class_id
+            WHERE fca.user_id = %(user_id)s;
         """, {"user_id": user_id})
 
     for asset_class in investment_types:
@@ -137,7 +152,10 @@ def get_investment_allocation_step(
                 INNER JOIN invest_ai.fact_asset_allocation AS fa 
                     ON da.asset_id = fa.asset_id
                 WHERE fa.user_id = %(user_id)s
-                AND da.asset_class = %(asset_class)s;
+                AND da.asset_class_id = (
+                    SELECT asset_class_id FROM invest_ai.dim_asset_class
+                    WHERE asset_class_name = %(asset_class)s
+                );
             """, {"user_id": user_id, "asset_class": asset_class})
 
         if dataset is None or dataset.empty:
@@ -194,9 +212,11 @@ def get_investment_allocation(
             inv_types_and_allocs = {}
             with DatabaseConnection() as db:
                 query = """
-                    SELECT asset_class, desired_alloc
-                    FROM invest_ai.fact_asset_class_allocation
-                    WHERE user_id = %(user_id)s
+                    SELECT ac.asset_class_name, fca.desired_alloc
+                    FROM invest_ai.fact_asset_class_allocation AS fca
+                    INNER JOIN invest_ai.dim_asset_class AS ac
+                        ON ac.asset_class_id = fca.asset_class_id
+                    WHERE fca.user_id = %(user_id)s
                     AND desired_alloc > 0;
                 """
                 investment_types = db.execute_query(query, {"user_id": user_id})
@@ -229,7 +249,10 @@ def execute_investments_step(
                 INNER JOIN invest_ai.fact_asset_allocation AS fa 
                     ON da.asset_id = fa.asset_id
                 WHERE fa.user_id = %(user_id)s
-                AND da.asset_class = %(asset_class)s;
+                AND da.asset_class_id = (
+                    SELECT asset_class_id FROM invest_ai.dim_asset_class
+                    WHERE asset_class_name = %(asset_class)s
+                );
             """, {"user_id": user_id, "asset_class": asset_class})
 
             if values_dataset is None or values_dataset.empty:
@@ -256,7 +279,10 @@ def execute_investments_step(
                 WHERE fa.asset_id = da.asset_id
                 AND da.tick_code = v.tick_code
                 AND fa.user_id = %(user_id)s
-                AND da.asset_class = %(asset_class)s;
+                AND da.asset_class_id = (
+                    SELECT asset_class_id FROM invest_ai.dim_asset_class
+                    WHERE asset_class_name = %(asset_class)s
+                );
             """, {
                 "user_id": user_id,
                 "asset_class": asset_class
@@ -308,44 +334,53 @@ def get_allocations(user_id: int) -> Dict:
     try:
         with DatabaseConnection() as db:
             class_rows = db.execute_query("""
-                SELECT asset_class, current_alloc, desired_alloc
-                FROM invest_ai.fact_asset_class_allocation
-                WHERE user_id = %(user_id)s
-                ORDER BY asset_class;
+                SELECT ac.asset_class_name, fca.current_alloc, fca.desired_alloc,
+                       fca.investment_value
+                FROM invest_ai.fact_asset_class_allocation AS fca
+                INNER JOIN invest_ai.dim_asset_class AS ac
+                    ON ac.asset_class_id = fca.asset_class_id
+                WHERE fca.user_id = %(user_id)s
+                ORDER BY ac.asset_class_name;
             """, {"user_id": user_id})
 
             asset_rows = db.execute_query("""
-                SELECT fa.asset_id, da.tick_code, da.asset_name, da.asset_class,
+                SELECT fa.asset_id, da.tick_code, da.asset_name, ac.asset_class_name,
                        fa.current_alloc, fa.desired_alloc
                 FROM invest_ai.fact_asset_allocation AS fa
                 INNER JOIN invest_ai.dim_asset AS da
                     ON fa.asset_id = da.asset_id
+                INNER JOIN invest_ai.dim_asset_class AS ac
+                    ON ac.asset_class_id = da.asset_class_id
                 WHERE fa.user_id = %(user_id)s
-                ORDER BY da.asset_class, da.tick_code;
+                ORDER BY ac.asset_class_name, da.tick_code;
             """, {"user_id": user_id})
 
             available_class_rows = db.execute_query("""
-                SELECT DISTINCT da.asset_class
+                SELECT DISTINCT ac.asset_class_name
                 FROM invest_ai.dim_asset AS da
+                INNER JOIN invest_ai.dim_asset_class AS ac
+                    ON ac.asset_class_id = da.asset_class_id
                 WHERE NOT EXISTS (
                     SELECT 1
                     FROM invest_ai.fact_asset_class_allocation AS fca
                     WHERE fca.user_id = %(user_id)s
-                    AND fca.asset_class = da.asset_class
+                    AND fca.asset_class_id = da.asset_class_id
                 )
-                ORDER BY da.asset_class;
+                ORDER BY ac.asset_class_name;
             """, {"user_id": user_id})
 
             available_asset_rows = db.execute_query("""
-                SELECT da.asset_id, da.tick_code, da.asset_name, da.asset_class
+                SELECT da.asset_id, da.tick_code, da.asset_name, ac.asset_class_name
                 FROM invest_ai.dim_asset AS da
+                INNER JOIN invest_ai.dim_asset_class AS ac
+                    ON ac.asset_class_id = da.asset_class_id
                 WHERE NOT EXISTS (
                     SELECT 1
                     FROM invest_ai.fact_asset_allocation AS fa
                     WHERE fa.user_id = %(user_id)s
                     AND fa.asset_id = da.asset_id
                 )
-                ORDER BY da.asset_class, da.tick_code;
+                ORDER BY ac.asset_class_name, da.tick_code;
             """, {"user_id": user_id})
 
         asset_class_allocations = [
@@ -353,6 +388,7 @@ def get_allocations(user_id: int) -> Dict:
                 "asset_class": row[0],
                 "current_alloc": float(row[1]),
                 "desired_alloc": float(row[2]),
+                "investment_value": float(row[3] or 0),
             }
             for row in class_rows
         ]
@@ -388,6 +424,46 @@ def get_allocations(user_id: int) -> Dict:
 
     except Exception:
         return {"error": "Não foi possível carregar as alocações. Tente novamente."}
+
+
+def get_user_investments(user_id: int) -> Dict:
+    try:
+        with DatabaseConnection() as db:
+            rows = db.execute_query("""
+                SELECT ac.asset_class_name, fa.asset_id, da.tick_code, da.asset_name,
+                       fa.investment_value
+                FROM invest_ai.fact_asset_allocation fa
+                JOIN invest_ai.dim_asset da ON da.asset_id = fa.asset_id
+                JOIN invest_ai.dim_asset_class ac ON ac.asset_class_id = da.asset_class_id
+                WHERE fa.user_id = %(user_id)s
+                ORDER BY ac.asset_class_name, da.tick_code;
+            """, {"user_id": user_id})
+        return {"assets": [{"asset_class": r[0], "asset_id": r[1], "tick_code": r[2],
+                             "asset_name": r[3], "investment_value": float(r[4] or 0)} for r in rows]}
+    except Exception:
+        return {"error": "Não foi possível carregar os investimentos. Tente novamente."}
+
+
+def save_user_investments(user_id: int, investments: list) -> Dict:
+    try:
+        ids = [item["asset_id"] for item in investments]
+        if len(ids) != len(set(ids)):
+            return {"error": "Há ativos duplicados na solicitação."}
+        with DatabaseConnection() as db:
+            for item in investments:
+                updated = db.execute_query("""
+                    UPDATE invest_ai.fact_asset_allocation
+                    SET investment_value = %(investment_value)s
+                    WHERE user_id = %(user_id)s AND asset_id = %(asset_id)s
+                    RETURNING asset_id;
+                """, {"user_id": user_id, **item})
+                if not updated:
+                    raise ValueError("Um ativo não foi encontrado para este usuário.")
+        if not update_investments(user_id):
+            return {"error": "Não foi possível recalcular as alocações atuais."}
+        return {"message": "Investimentos atualizados com sucesso."}
+    except Exception:
+        return {"error": "Não foi possível salvar os investimentos. Tente novamente."}
 
 
 def save_desired_allocations(
@@ -441,8 +517,10 @@ def save_desired_allocations(
             asset_desired_totals_by_class = {}
             for entry in asset_allocations:
                 asset_class_rows = db.execute_query("""
-                    SELECT asset_class
-                    FROM invest_ai.dim_asset
+                    SELECT ac.asset_class_name
+                    FROM invest_ai.dim_asset AS da
+                    INNER JOIN invest_ai.dim_asset_class AS ac
+                        ON ac.asset_class_id = da.asset_class_id
                     WHERE asset_id = %(asset_id)s;
                 """, {"asset_id": entry["asset_id"]})
                 if not asset_class_rows:
@@ -473,7 +551,10 @@ def save_desired_allocations(
                     SELECT 1
                     FROM invest_ai.fact_asset_class_allocation
                     WHERE user_id = %(user_id)s
-                    AND asset_class = %(asset_class)s;
+                    AND asset_class_id = (
+                        SELECT asset_class_id FROM invest_ai.dim_asset_class
+                        WHERE asset_class_name = %(asset_class)s
+                    );
                 """, {"user_id": user_id, "asset_class": asset_class})
                 if not existing_class:
                     raise ValueError(f"Classe de ativo não encontrada: {asset_class}.")
@@ -483,13 +564,19 @@ def save_desired_allocations(
                     USING invest_ai.dim_asset AS da
                     WHERE fa.asset_id = da.asset_id
                     AND fa.user_id = %(user_id)s
-                    AND da.asset_class = %(asset_class)s;
+                    AND da.asset_class_id = (
+                        SELECT asset_class_id FROM invest_ai.dim_asset_class
+                        WHERE asset_class_name = %(asset_class)s
+                    );
                 """, {"user_id": user_id, "asset_class": asset_class})
 
                 db.execute_query("""
                     DELETE FROM invest_ai.fact_asset_class_allocation
                     WHERE user_id = %(user_id)s
-                    AND asset_class = %(asset_class)s;
+                    AND asset_class_id = (
+                        SELECT asset_class_id FROM invest_ai.dim_asset_class
+                        WHERE asset_class_name = %(asset_class)s
+                    );
                 """, {"user_id": user_id, "asset_class": asset_class})
 
             for asset_id in remove_asset_ids:
@@ -501,8 +588,10 @@ def save_desired_allocations(
                 """, {"user_id": user_id, "asset_id": asset_id})
                 if len(removed_asset) != 1:
                     asset_class_rows = db.execute_query("""
-                        SELECT asset_class
-                        FROM invest_ai.dim_asset
+                        SELECT ac.asset_class_name
+                        FROM invest_ai.dim_asset AS da
+                        INNER JOIN invest_ai.dim_asset_class AS ac
+                            ON ac.asset_class_id = da.asset_class_id
                         WHERE asset_id = %(asset_id)s;
                     """, {"asset_id": asset_id})
                     if (
@@ -515,8 +604,10 @@ def save_desired_allocations(
 
             for asset_class in add_asset_classes:
                 available = db.execute_query("""
-                    SELECT 1 FROM invest_ai.dim_asset
-                    WHERE asset_class = %(asset_class)s
+                    SELECT 1 FROM invest_ai.dim_asset AS da
+                    INNER JOIN invest_ai.dim_asset_class AS ac
+                        ON ac.asset_class_id = da.asset_class_id
+                    WHERE ac.asset_class_name = %(asset_class)s
                     LIMIT 1;
                 """, {"asset_class": asset_class})
                 if not available:
@@ -524,16 +615,23 @@ def save_desired_allocations(
 
                 db.execute_query("""
                     INSERT INTO invest_ai.fact_asset_class_allocation (
-                        user_id, asset_class, current_alloc, desired_alloc
+                        user_id, asset_class_id, current_alloc, desired_alloc
                     )
-                    VALUES (%(user_id)s, %(asset_class)s, 0, 0)
-                    ON CONFLICT (user_id, asset_class) DO NOTHING;
+                    VALUES (
+                        %(user_id)s,
+                        (SELECT asset_class_id FROM invest_ai.dim_asset_class
+                         WHERE asset_class_name = %(asset_class)s), 0, 0
+                    )
+                    ON CONFLICT (user_id, asset_class_id) DO NOTHING;
                 """, {"user_id": user_id, "asset_class": asset_class})
 
             for asset_id in add_asset_ids:
                 asset_rows = db.execute_query("""
-                    SELECT asset_class FROM invest_ai.dim_asset
-                    WHERE asset_id = %(asset_id)s;
+                    SELECT ac.asset_class_name
+                    FROM invest_ai.dim_asset AS da
+                    INNER JOIN invest_ai.dim_asset_class AS ac
+                        ON ac.asset_class_id = da.asset_class_id
+                    WHERE da.asset_id = %(asset_id)s;
                 """, {"asset_id": asset_id})
                 if not asset_rows:
                     raise ValueError(f"Ativo indisponível: {asset_id}.")
@@ -541,10 +639,14 @@ def save_desired_allocations(
 
                 db.execute_query("""
                     INSERT INTO invest_ai.fact_asset_class_allocation (
-                        user_id, asset_class, current_alloc, desired_alloc
+                        user_id, asset_class_id, current_alloc, desired_alloc
                     )
-                    VALUES (%(user_id)s, %(asset_class)s, 0, 0)
-                    ON CONFLICT (user_id, asset_class) DO NOTHING;
+                    VALUES (
+                        %(user_id)s,
+                        (SELECT asset_class_id FROM invest_ai.dim_asset_class
+                         WHERE asset_class_name = %(asset_class)s), 0, 0
+                    )
+                    ON CONFLICT (user_id, asset_class_id) DO NOTHING;
                 """, {"user_id": user_id, "asset_class": asset_class})
 
                 db.execute_query("""
@@ -560,8 +662,11 @@ def save_desired_allocations(
                     UPDATE invest_ai.fact_asset_class_allocation
                     SET desired_alloc = %(desired_alloc)s
                     WHERE user_id = %(user_id)s
-                    AND asset_class = %(asset_class)s
-                    RETURNING asset_class;
+                    AND asset_class_id = (
+                        SELECT asset_class_id FROM invest_ai.dim_asset_class
+                        WHERE asset_class_name = %(asset_class)s
+                    )
+                    RETURNING asset_class_id;
                 """, {
                     "user_id": user_id,
                     "asset_class": entry["asset_class"],

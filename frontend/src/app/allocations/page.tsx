@@ -259,8 +259,9 @@ const ASSET_CLASS_ICONS: Record<string, string> = {
   Stock: "📈",
   BDR: "🏦",
   FII: "🏢",
-  "Fixed Income": "🔒",
-  Gold: "🥇",
+  "Renda fixa": "🔒",
+  "Government bond": "🏛️",
+  "Corporate bond": "📄",
   Cripto: "₿",
 };
 
