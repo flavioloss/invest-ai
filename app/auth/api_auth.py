@@ -32,6 +32,7 @@ class UserCreate(BaseModel):
     investment_experience: str | None = None
 
 class UserPasswordUpdate(BaseModel):
+    current_password: str
     new_password: str
 
 class UserResponse(BaseModel):
@@ -44,6 +45,7 @@ class UserResponse(BaseModel):
     time_horizon: str | None = None
     risk_tolerance: str | None = None
     investment_experience: str | None = None
+    role: str
 
 
 class Token(BaseModel):
@@ -82,7 +84,8 @@ def get_user(username: str):
     with DatabaseConnection() as db:
         query = """
         SELECT user_id, user_email, user_name, user_password, user_phone,
-               investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience
+               investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience,
+               role
         FROM invest_ai.dim_user 
         WHERE user_email = %s
         """
@@ -100,7 +103,8 @@ def get_user(username: str):
             "investment_goals": user[6],
             "time_horizon": user[7],
             "risk_tolerance": user[8],
-            "investment_experience": user[9]
+            "investment_experience": user[9],
+            "role": user[10]
         }
     return None
  
@@ -127,11 +131,11 @@ def create_user(user: UserCreate):
         query = """
         INSERT INTO invest_ai.dim_user (
             user_email, user_password, user_name, user_phone,
-            investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience
+            investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience, role
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'user')
         RETURNING user_id, user_email, user_name, user_phone,
-                  investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience;
+                  investor_profile, investment_goals, time_horizon, risk_tolerance, investment_experience, role;
         """
         params = (
             user.email, 
@@ -157,7 +161,8 @@ def create_user(user: UserCreate):
             investment_goals=new_user[5],
             time_horizon=new_user[6],
             risk_tolerance=new_user[7],
-            investment_experience=new_user[8]
+            investment_experience=new_user[8],
+            role=new_user[9]
         )
     raise HTTPException(status_code=400, detail="Could not create user")
 
@@ -181,6 +186,8 @@ def update_user_password(user_email: str, update_data: UserPasswordUpdate):
     user = get_user(user_email)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    if not verify_password(update_data.current_password, user["hashed_password"]):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
     encrypted_password = encrypt_password(update_data.new_password)
     query = "UPDATE invest_ai.dim_user SET user_password = %s WHERE user_email = %s RETURNING user_id"
     params = (encrypted_password, user_email)

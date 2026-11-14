@@ -66,8 +66,8 @@ export default function LoginPage() {
       localStorage.setItem("token", data.access_token);
       setSuccess("Login bem-sucedido! Redirecionando...");
       setTimeout(() => {
-        // Redirect to a protected route
-        window.location.href = "/chat";
+        // Take the user to their signed-in dashboard.
+        window.location.href = "/dashboard";
       }, 2000);
     } catch (error) {
       setError("E-mail ou senha inválidos");

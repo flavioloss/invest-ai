@@ -14,3 +14,10 @@ pgadmin.meuroboinvestidor.com.br {
     reverse_proxy pgadmin:80
 }
 
+darkyt.meuroboinvestidor.com.br {
+    reverse_proxy darkyt-frontend:3000
+}
+
+darkapi.meuroboinvestidor.com.br {
+    reverse_proxy darkyt-api:8000
+}
