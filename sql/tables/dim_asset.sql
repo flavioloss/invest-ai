@@ -1,6 +1,6 @@
 CREATE TABLE invest_ai.dim_asset (
-    asset_id BIGSERIAL PRIMARY KEY,
-    asset_class VARCHAR(20) NOT NULL, -- 'ETF', 'Stock', 'FII', 'BDR', 'Fixed Income'
+    asset_id BIGSERIAL,
+    asset_class_id BIGINT NOT NULL,
     tick_code VARCHAR(10) NOT NULL,
     asset_name TEXT,
     region VARCHAR(50),
@@ -14,5 +14,8 @@ CREATE TABLE invest_ai.dim_asset (
     yearly_rentability NUMERIC(5, 2), -- NULL for non-income assets
     dividend_yield NUMERIC(5, 2), -- NULL for non-dividend assets
     maturity_date DATE, -- NULL for non-fixed income assets    
-    UNIQUE(asset_class, tick_code) -- Ensures you don't have two 'Stock' assets with code 'AAPL'
+    UNIQUE(asset_class_id, tick_code), -- Ensures codes are unique within an asset class
+
+    PRIMARY KEY (asset_id),
+    FOREIGN KEY (asset_class_id) REFERENCES invest_ai.dim_asset_class(asset_class_id)
 );
