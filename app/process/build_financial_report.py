@@ -3,21 +3,16 @@ import datetime
 from datetime import timedelta
 from typing import Dict, List
 import yfinance as yf
-from selenium import webdriver
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException
 from serpapi import GoogleSearch
-
+import trafilatura
 from app.process.db_conn import DatabaseConnection
 from app.process.llm import LLM
 from app.process.prompts import (
     CHOOSE_BEST_NEWS_SYSTEM_PROMPT,
     CHOOSE_BEST_NEWS_USER_PROMPT,
     BUILD_FINANCIAL_REPORT_SYSTEM_PROMPT,
-    BUILD_FINANCIAL_REPORT_USER_PROMPT,
+    BUILD_USER_FINANCIAL_REPORT_USER_PROMPT,
+    BUILD_ASSET_FINANCIAL_REPORT_USER_PROMPT,
 )
 
 
@@ -108,6 +103,202 @@ class FinancialReportBuilder:
             "week_close_date": cot.index[-1].strftime("%Y-%m-%d")
         }
 
+    def build_asset_market_context(self, asset: dict, week_start: datetime.date) -> Dict:
+        """Fetch recent daily prices and calculate the observed gain or loss."""
+        tick_code = asset["tick_code"].upper()
+        asset_class = (asset.get("asset_class") or "").lower()
+        region = (asset.get("region") or "").lower()
+        if asset_class in {"cripto", "crypto"}:
+            ticker = f"{tick_code}-USD"
+        elif region in {"brazil", "brasil"}:
+            ticker = f"{tick_code}.SA"
+        else:
+            ticker = tick_code
+
+        history = yf.Ticker(ticker).history(period="1mo", interval="1d", auto_adjust=False)
+        if history.empty:
+            return {"ticker": ticker, "rows": []}
+
+        history = history.loc[[index.date() >= week_start for index in history.index]]
+        if history.empty:
+            return {"ticker": ticker, "rows": []}
+        history = history.dropna(subset=["Open", "Close"])
+        rows = [
+            {
+                "date": index.strftime("%Y-%m-%d"),
+                "open": float(row["Open"]),
+                "close": float(row["Close"]),
+                "high": float(row["High"]) if "High" in history else None,
+                "low": float(row["Low"]) if "Low" in history else None,
+            }
+            for index, row in history.iterrows()
+        ]
+        if not rows:
+            return {"ticker": ticker, "rows": []}
+
+        first_open = rows[0]["open"]
+        last_close = rows[-1]["close"]
+        change = last_close - first_open
+        return {
+            "ticker": ticker,
+            "rows": rows,
+            "week_open_price": first_open,
+            "week_close_price": last_close,
+            "week_open_date": rows[0]["date"],
+            "week_close_date": rows[-1]["date"],
+            "price_change": change,
+            "price_change_pct": (change / first_open * 100) if first_open else None,
+            "high": max((row["high"] for row in rows if row["high"] is not None), default=None),
+            "low": min((row["low"] for row in rows if row["low"] is not None), default=None),
+        }
+
+    def build_asset_financial_report(self, asset_id: int) -> Dict:
+        """Get this week's report for an asset, generating and saving it if needed."""
+        today = datetime.date.today()
+        week_start = today - timedelta(days=today.weekday())
+        week_end = week_start + timedelta(days=6)
+
+        with DatabaseConnection() as db:
+            cached = db.execute_query(
+                """
+                SELECT asset_report, week_end, tick_code
+                FROM invest_ai.weekly_asset_reports AS wr
+                INNER JOIN invest_ai.dim_asset AS da ON da.asset_id = wr.asset_id
+                WHERE wr.asset_id = %(asset_id)s AND wr.week_start = %(week_start)s
+                """,
+                {"asset_id": asset_id, "week_start": week_start},
+            )
+        if cached and cached[0][0]:
+            return {
+                "asset_id": asset_id,
+                "tick_code": cached[0][2],
+                "week_start": week_start.isoformat(),
+                "week_end": cached[0][1].isoformat(),
+                "report": cached[0][0],
+                "cached": True,
+            }
+
+        with DatabaseConnection() as db:
+            assets = db.execute_query(
+                """
+                SELECT da.asset_id, da.tick_code, da.asset_name, da.region,
+                       da.sector, da.currency, ac.asset_class_name
+                FROM invest_ai.dim_asset AS da
+                INNER JOIN invest_ai.dim_asset_class AS ac
+                    ON ac.asset_class_id = da.asset_class_id
+                WHERE da.asset_id = %(asset_id)s
+                """,
+                {"asset_id": asset_id},
+            )
+        if not assets:
+            raise LookupError("Asset not found")
+
+        asset = dict(zip(
+            ("asset_id", "tick_code", "asset_name", "region", "sector", "currency", "asset_class"),
+            assets[0],
+        ))
+        price_data = self.build_asset_market_context(asset, week_start)
+        if price_data["rows"]:
+            change = price_data["price_change"]
+            outcome = "gain" if change >= 0 else "loss"
+            price_lines = [
+                f"Symbol: {price_data['ticker']}",
+                f"Currency: {asset.get('currency') or 'unknown'}",
+                f"Reporting week: {week_start.isoformat()} to {week_end.isoformat()}",
+                f"First available trading day open ({price_data['week_open_date']}): {price_data['week_open_price']:.4f}",
+                f"Latest available trading day close ({price_data['week_close_date']}): {price_data['week_close_price']:.4f}",
+                f"Observed change: {change:.4f} ({price_data['price_change_pct']:.2f}%), a {outcome}",
+                f"Observed high: {price_data['high']}; low: {price_data['low']}",
+                f"Daily OHLC rows: {price_data['rows']}",
+            ]
+        else:
+            price_lines = [
+                f"Symbol: {price_data['ticker']}",
+                "No price history was returned by the market data source.",
+            ]
+        asset_price_context = "\n".join(price_lines)
+
+        news_links = self.get_asset_news_links(asset['tick_code'])
+        asset_news_context = self.web_scrap_news(news_links)
+        if news_links and not asset_news_context:
+            asset_news_context = "\n".join(
+                f"Title: {news.get('title')}\nLink: {news.get('link')}"
+                for news in news_links
+            )
+        asset_context = "\n".join([
+            f"Report date: {today.isoformat()}",
+            f"Ticker: {asset['tick_code']}",
+            f"Name: {asset.get('asset_name') or 'Unknown'}",
+            f"Asset class: {asset.get('asset_class') or 'Unknown'}",
+            f"Sector: {asset.get('sector') or 'Unknown'}",
+            f"Region: {asset.get('region') or 'Unknown'}",
+        ])
+
+        response = self.llm.complete(user_message=[
+            {"role": "system", "content": BUILD_FINANCIAL_REPORT_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": BUILD_ASSET_FINANCIAL_REPORT_USER_PROMPT.format(
+                    asset_context=asset_context,
+                    asset_price_context=asset_price_context,
+                    asset_news_context=asset_news_context or "No scraped articles were available.",
+                ),
+            },
+        ])
+        if not response or "message" not in response or not response["message"]:
+            raise RuntimeError((response or {}).get("error", "The report could not be generated."))
+        report = response["message"]
+        open_price = price_data.get("week_open_price")
+        close_price = price_data.get("week_close_price")
+        actual_week_end = price_data.get("week_close_date") or week_end.isoformat()
+        news_urls = [news.get("link") for news in news_links if news.get("link")]
+
+        with DatabaseConnection() as db:
+            db.execute_query(
+                """
+                INSERT INTO invest_ai.weekly_asset_reports
+                    (asset_id, week_start, week_end, price_open, price_close,
+                     news_links, news_context, asset_report)
+                VALUES
+                    (%(asset_id)s, %(week_start)s, %(week_end)s, %(price_open)s,
+                     %(price_close)s, %(news_links)s, %(news_context)s, %(asset_report)s)
+                ON CONFLICT (asset_id, week_start) DO UPDATE
+                SET week_end = EXCLUDED.week_end,
+                    price_open = EXCLUDED.price_open,
+                    price_close = EXCLUDED.price_close,
+                    news_links = EXCLUDED.news_links,
+                    news_context = EXCLUDED.news_context,
+                    asset_report = EXCLUDED.asset_report
+                WHERE COALESCE(invest_ai.weekly_asset_reports.asset_report, '') = ''
+                """,
+                {
+                    "asset_id": asset_id,
+                    "week_start": week_start,
+                    "week_end": actual_week_end,
+                    "price_open": open_price,
+                    "price_close": close_price,
+                    "news_links": news_urls,
+                    "news_context": asset_news_context,
+                    "asset_report": report,
+                },
+            )
+            saved = db.execute_query(
+                """
+                SELECT asset_report, week_end
+                FROM invest_ai.weekly_asset_reports
+                WHERE asset_id = %(asset_id)s AND week_start = %(week_start)s
+                """,
+                {"asset_id": asset_id, "week_start": week_start},
+            )
+        return {
+            "asset_id": asset_id,
+            "tick_code": asset["tick_code"],
+            "week_start": week_start.isoformat(),
+            "week_end": saved[0][1].isoformat(),
+            "report": saved[0][0],
+            "cached": saved[0][0] != report,
+        }
+
     def get_asset_news_links(self, tick_code: str, n_news: int = 3) -> List[Dict[str, str]]:
         params = {
             "engine": "google_news",
@@ -158,23 +349,20 @@ class FinancialReportBuilder:
         if not news_list:
             return ""
 
-        options = webdriver.ChromeOptions()
-        driver = webdriver.Chrome(options=options)
         news_report = ""
+        for news in news_list:
+            try:
+                downloaded = trafilatura.fetch_url(news['link'])
+                text = trafilatura.extract(downloaded)
+                
+                news_report += (
+                    f"\nTitle: {news['title']}\n"
+                    f"Link: {news['link']}\n"
+                    f"Content: {text}\n\n"
+                )
 
-        try:
-            for news in news_list:
-                try:
-                    driver.get(news['link'])
-                    wait = WebDriverWait(driver, 20)
-                    news_body = wait.until(EC.presence_of_element_located((By.CLASS_NAME, "news-body--content")))
-                    news_report += f"""\nTitle: {news['title']}\nContent: {news_body.text}\n\n"""
-                except TimeoutException:
-                    driver.execute_script("window.stop();")
-                except Exception as e:
-                    print(f"Error scraping news link {news['link']}: {e}")
-        finally:
-            driver.quit()
+            except Exception as e:
+                print(f"Error scraping news link {news['link']}: {e}")
         
         return news_report
 
@@ -267,7 +455,7 @@ class FinancialReportBuilder:
                 },
                 {
                     "role": "user",
-                    "content":  BUILD_FINANCIAL_REPORT_USER_PROMPT.format(
+                    "content":  BUILD_USER_FINANCIAL_REPORT_USER_PROMPT.format(
                         user_allocation_context=user_allocation_context,
                         asset_price_context=asset_price_context,
                         asset_news_context=asset_news_context

@@ -56,7 +56,7 @@ Your role is to help users understand their investment portfolios by compiling a
 Your tone is professional, objective, and analytical. You focus on presenting data, sector analysis, and risk factors, avoiding any direct buy/sell/hold commands or explicit financial advice that could create liability."""
 
 
-BUILD_FINANCIAL_REPORT_USER_PROMPT = """Create a structured weekly financial report analyzing the provided asset portfolio. 
+BUILD_USER_FINANCIAL_REPORT_USER_PROMPT = """Create a structured weekly financial report analyzing the provided asset portfolio. 
 
 ### Instructions & Tone Constraints:
 1. **Focus on Current Assets & Analysis:** Focus on analyzing the performance, characteristics, and risks of the assets the user currently holds. Avoid offering direct buy, sell, or keep recommendations (e.g., do not say "KEEP", "BUY", "SELL", or "HOLD"). Instead, discuss their current performance, market factors, and portfolio role.
@@ -100,6 +100,40 @@ Asset Price Context:
 {asset_price_context}
 
 Asset News Context:
+{asset_news_context}
+"""
+
+
+BUILD_ASSET_FINANCIAL_REPORT_USER_PROMPT = """Create a structured weekly financial report for the specified asset using only the supplied asset data, price history, and scraped news.
+
+### Instructions & Tone Constraints:
+1. **Use verifiable facts:** Base every statement about the asset, its performance, and future tendency on the provided data. Do not invent events, financial results, prices, or causes. Separate observed facts from analysis and possible scenarios.
+2. **Report wins and losses clearly:** State the opening and closing prices for the reporting period and calculate the absolute and percentage change when both prices are available. Describe the result as a gain or loss. Include the price dates and currency.
+3. **Analyze future tendency carefully:** Explain the signals in the provided price history and news that may affect the asset. Describe plausible positive and negative scenarios, their factual basis, and relevant uncertainty. Do not present a prediction as certain or give a direct buy, sell, or hold recommendation.
+4. **Use the scraped news:** Summarize relevant facts from the supplied articles and include their links when available. Do not treat article speculation as confirmed fact.
+5. **Be transparent about gaps:** If a requested price or evidence is absent, state that it was unavailable in the supplied data instead of guessing.
+6. **Structure and Format:** Strictly follow this markdown structure:
+   - ## Weekly Asset Financial Report: [Ticker] — [Asset Name]
+   - **Date:** [Current Date]
+   - **Reporting Period:** [Week Start] to [Week End]
+   - **Asset Class / Sector:** [Asset Class / Sector]
+   - ### Executive Summary
+   - ### Price Performance
+     Include week open, week close, absolute change, percentage change, and whether the asset recorded a gain or loss.
+   - ### Relevant News and Facts
+     Summarize the sourced information and its possible relevance to the asset.
+   - ### Future Tendency Analysis
+     Discuss evidence-based positive and negative signals, scenarios, and uncertainty.
+   - ### Conclusion
+     Summarize the observed performance and the main factors to monitor, without a buy/sell/hold recommendation.
+
+Asset Context:
+{asset_context}
+
+Weekly Price Context:
+{asset_price_context}
+
+Scraped News Context:
 {asset_news_context}
 """
 
