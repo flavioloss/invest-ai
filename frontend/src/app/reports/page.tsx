@@ -21,12 +21,36 @@ type GeneratedReport = {
   week_end: string;
   report: string;
   cached: boolean;
+  current_price: number | null;
+  current_price_as_of: string | null;
+  currency: string | null;
 };
 
 const supportedClasses = ["BDR", "Stock"];
 const classLabels: Record<string, string> = { BDR: "BDRs", Stock: "Ações" };
 
 type DropdownOption = { value: string; label: string };
+
+const portugueseMonths = [
+  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+];
+
+function formatReportPeriod(startValue: string, endValue: string) {
+  const [startYear, startMonth, startDay] = startValue.split("-").map(Number);
+  const [endYear, endMonth, endDay] = endValue.split("-").map(Number);
+  if (![startYear, startMonth, startDay, endYear, endMonth, endDay].every(Number.isFinite)) {
+    return startValue + " a " + endValue;
+  }
+
+  if (startYear === endYear && startMonth === endMonth) {
+    return `${startDay} a ${endDay} de ${portugueseMonths[endMonth - 1]} de ${endYear}`;
+  }
+  const formattedStart = `${startDay} de ${portugueseMonths[startMonth - 1]}`;
+  const formattedEnd = `${endDay} de ${portugueseMonths[endMonth - 1]}`;
+  if (startYear === endYear) return `${formattedStart} a ${formattedEnd} de ${endYear}`;
+  return `${formattedStart} de ${startYear} a ${formattedEnd} de ${endYear}`;
+}
 
 function ReportDropdown({
   label,
@@ -362,13 +386,37 @@ export default function ReportsPage() {
                     {result.tick_code || selectedAsset?.tick_code}
                   </h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    Período: {result.week_start} a {result.week_end}
+                    Período: {formatReportPeriod(result.week_start, result.week_end)}
                   </p>
                 </div>
                 {result.cached && (
                   <span className="inline-flex w-fit items-center rounded-full border border-sky-200/15 bg-sky-200/[0.05] px-3 py-1.5 text-[10px] text-sky-100">
-                    Relatório recuperado desta semana
+                    Relatório recuperado do cache
                   </span>
+                )}
+              </div>
+              <div className="mb-5 rounded-2xl border border-emerald-200/10 bg-emerald-200/[0.035] px-4 py-3.5">
+                <div className="text-[10px] font-medium tracking-[.12em] text-emerald-200/75">COTAÇÃO MAIS RECENTE</div>
+                {result.current_price !== null ? (
+                  <>
+                    <div className="mt-1 text-lg font-semibold text-white">
+                      {result.current_price.toLocaleString("pt-BR", {
+                        style: "currency",
+                        currency: result.currency || "BRL",
+                      })}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {result.current_price_as_of
+                        ? "Dados de " + new Intl.DateTimeFormat("pt-BR", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                            timeZone: "America/Sao_Paulo",
+                          }).format(new Date(result.current_price_as_of))
+                        : "Horário da cotação indisponível"}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-400">Cotação indisponível no momento.</p>
                 )}
               </div>
               <SafeMarkdown text={result.report} />

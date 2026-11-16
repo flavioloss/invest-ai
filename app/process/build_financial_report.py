@@ -1,6 +1,8 @@
 import os
 import datetime
+import re
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 from typing import Dict, List
 import yfinance as yf
 from serpapi import GoogleSearch
@@ -17,6 +19,11 @@ from app.process.prompts import (
 
 
 class FinancialReportBuilder:
+    MONTH_NAMES_PT = (
+        "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+    )
+
     def __init__(
         self,
         model_name: str = "gemini/gemini-2.5-flash",
@@ -100,7 +107,9 @@ class FinancialReportBuilder:
             "week_close_date": cot.index[-1].strftime("%Y-%m-%d")
         }
 
-    def build_asset_market_context(self, asset: dict, week_start: datetime.date) -> Dict:
+    def build_asset_market_context(
+        self, asset: dict, week_start: datetime.date, week_end: datetime.date
+    ) -> Dict:
         """Fetch recent daily prices and calculate the observed gain or loss."""
         tick_code = asset["tick_code"].upper()
         asset_class = (asset.get("asset_class") or "").lower()
@@ -116,7 +125,9 @@ class FinancialReportBuilder:
         if history.empty:
             return {"ticker": ticker, "rows": []}
 
-        history = history.loc[[index.date() >= week_start for index in history.index]]
+        history = history.loc[
+            [week_start <= index.date() <= week_end for index in history.index]
+        ]
         if history.empty:
             return {"ticker": ticker, "rows": []}
         history = history.dropna(subset=["Open", "Close"])
@@ -149,31 +160,80 @@ class FinancialReportBuilder:
             "low": min((row["low"] for row in rows if row["low"] is not None), default=None),
         }
 
+    def build_current_asset_price(self, ticker: str) -> Dict:
+        """Return the latest intraday quote available when a report is requested."""
+        try:
+            history = yf.Ticker(ticker).history(
+                period="5d", interval="1m", auto_adjust=False
+            )
+            if history.empty or "Close" not in history:
+                return {"current_price": None, "current_price_as_of": None}
+
+            prices = history["Close"].dropna()
+            if prices.empty:
+                return {"current_price": None, "current_price_as_of": None}
+
+            quote_time = prices.index[-1]
+            if getattr(quote_time, "tzinfo", None) is not None:
+                quote_time = quote_time.tz_convert(ZoneInfo("America/Sao_Paulo"))
+            return {
+                "current_price": float(prices.iloc[-1]),
+                "current_price_as_of": quote_time.isoformat(),
+            }
+        except Exception:
+            # A current quote is helpful but should not prevent a cached or weekly report.
+            return {"current_price": None, "current_price_as_of": None}
+
+    @classmethod
+    def format_report_date(cls, value: datetime.date) -> str:
+        return f"{value.day} de {cls.MONTH_NAMES_PT[value.month - 1]} de {value.year}"
+
+    @classmethod
+    def format_report_period(cls, start: datetime.date, end: datetime.date) -> str:
+        if start.year == end.year and start.month == end.month:
+            return (
+                f"{start.day} a {end.day} de "
+                f"{cls.MONTH_NAMES_PT[end.month - 1]} de {end.year}"
+            )
+        if start.year == end.year:
+            return (
+                f"{start.day} de {cls.MONTH_NAMES_PT[start.month - 1]} a "
+                f"{end.day} de {cls.MONTH_NAMES_PT[end.month - 1]} de {end.year}"
+            )
+        return (
+            f"{start.day} de {cls.MONTH_NAMES_PT[start.month - 1]} de {start.year} a "
+            f"{end.day} de {cls.MONTH_NAMES_PT[end.month - 1]} de {end.year}"
+        )
+
+    @classmethod
+    def enforce_report_dates(
+        cls, report: str, report_date: datetime.date,
+        week_start: datetime.date, week_end: datetime.date,
+    ) -> str:
+        date_line = f"**Data:** {cls.format_report_date(report_date)}"
+        period_line = (
+            f"**Período do relatório:** "
+            f"{cls.format_report_period(week_start, week_end)}"
+        )
+        report = re.sub(
+            r"(?m)^\*\*(?:Data|Período do relatório):\*\*.*(?:\n|$)",
+            "",
+            report,
+        ).strip()
+        title_match = re.search(r"(?m)^## .+$", report)
+        metadata = "\n".join((date_line, period_line))
+        if title_match:
+            return report[:title_match.end()] + "\n\n" + metadata + report[title_match.end():]
+        return metadata + "\n\n" + report
+
     def build_asset_financial_report(self, asset_id: int) -> Dict:
         """Get this week's report for an asset, generating and saving it if needed."""
-        today = datetime.date.today()
-        week_start = today - timedelta(days=today.weekday())
-        week_end = week_start + timedelta(days=6)
-
-        with DatabaseConnection() as db:
-            cached = db.execute_query(
-                """
-                SELECT asset_report, week_end, tick_code
-                FROM invest_ai.weekly_asset_reports AS wr
-                INNER JOIN invest_ai.dim_asset AS da ON da.asset_id = wr.asset_id
-                WHERE wr.asset_id = %(asset_id)s AND wr.week_start = %(week_start)s
-                """,
-                {"asset_id": asset_id, "week_start": week_start},
-            )
-        if cached and cached[0][0]:
-            return {
-                "asset_id": asset_id,
-                "tick_code": cached[0][2],
-                "week_start": week_start.isoformat(),
-                "week_end": cached[0][1].isoformat(),
-                "report": cached[0][0],
-                "cached": True,
-            }
+        today = datetime.datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+        current_monday = today - timedelta(days=today.weekday())
+        # Monday is the first day of a new reporting week, so show the last
+        # complete Monday-Friday period. Other days use the current week.
+        week_start = current_monday - timedelta(days=7) if today.weekday() == 0 else current_monday
+        week_end = week_start + timedelta(days=4)
 
         with DatabaseConnection() as db:
             assets = db.execute_query(
@@ -194,7 +254,38 @@ class FinancialReportBuilder:
             ("asset_id", "tick_code", "asset_name", "region", "sector", "currency", "asset_class"),
             assets[0],
         ))
-        price_data = self.build_asset_market_context(asset, week_start)
+        tick_code = asset["tick_code"].upper()
+        if (asset.get("asset_class") or "").lower() in {"cripto", "crypto"}:
+            quote_ticker = f"{tick_code}-USD"
+        elif (asset.get("region") or "").lower() in {"brazil", "brasil"}:
+            quote_ticker = f"{tick_code}.SA"
+        else:
+            quote_ticker = tick_code
+        current_quote = self.build_current_asset_price(quote_ticker)
+
+        with DatabaseConnection() as db:
+            cached = db.execute_query(
+                """
+                SELECT asset_report, week_end, tick_code
+                FROM invest_ai.weekly_asset_reports AS wr
+                INNER JOIN invest_ai.dim_asset AS da ON da.asset_id = wr.asset_id
+                WHERE wr.asset_id = %(asset_id)s AND wr.week_start = %(week_start)s
+                """,
+                {"asset_id": asset_id, "week_start": week_start},
+            )
+        expected_period = self.format_report_period(week_start, week_end)
+        if cached and cached[0][0] and expected_period in cached[0][0]:
+            return {
+                "asset_id": asset_id,
+                "tick_code": cached[0][2],
+                "week_start": week_start.isoformat(),
+                "week_end": week_end.isoformat(),
+                "report": cached[0][0],
+                "cached": True,
+                **current_quote,
+                "currency": asset.get("currency"),
+            }
+        price_data = self.build_asset_market_context(asset, week_start, week_end)
         if price_data["rows"]:
             change = price_data["price_change"]
             outcome = "gain" if change >= 0 else "loss"
@@ -223,7 +314,8 @@ class FinancialReportBuilder:
                 for news in news_links
             )
         asset_context = "\n".join([
-            f"Report date: {today.isoformat()}",
+            f"Report date: {self.format_report_date(today)}",
+            f"Reporting period: {self.format_report_period(week_start, week_end)}",
             f"Ticker: {asset['tick_code']}",
             f"Name: {asset.get('asset_name') or 'Unknown'}",
             f"Asset class: {asset.get('asset_class') or 'Unknown'}",
@@ -244,10 +336,12 @@ class FinancialReportBuilder:
         ])
         if not response or "message" not in response or not response["message"]:
             raise RuntimeError((response or {}).get("error", "The report could not be generated."))
-        report = response["message"]
+        report = self.enforce_report_dates(
+            response["message"], today, week_start, week_end
+        )
         open_price = price_data.get("week_open_price")
         close_price = price_data.get("week_close_price")
-        actual_week_end = price_data.get("week_close_date") or week_end.isoformat()
+        actual_week_end = week_end.isoformat()
         news_urls = [news.get("link") for news in news_links if news.get("link")]
 
         with DatabaseConnection() as db:
@@ -266,7 +360,6 @@ class FinancialReportBuilder:
                     news_links = EXCLUDED.news_links,
                     news_context = EXCLUDED.news_context,
                     asset_report = EXCLUDED.asset_report
-                WHERE COALESCE(invest_ai.weekly_asset_reports.asset_report, '') = ''
                 """,
                 {
                     "asset_id": asset_id,
@@ -291,9 +384,11 @@ class FinancialReportBuilder:
             "asset_id": asset_id,
             "tick_code": asset["tick_code"],
             "week_start": week_start.isoformat(),
-            "week_end": saved[0][1].isoformat(),
+            "week_end": week_end.isoformat(),
             "report": saved[0][0],
             "cached": saved[0][0] != report,
+            **current_quote,
+            "currency": asset.get("currency"),
         }
 
     def get_asset_news_links(self, tick_code: str, n_news: int = 3) -> List[Dict[str, str]]:

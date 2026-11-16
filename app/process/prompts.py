@@ -107,8 +107,8 @@ BUILD_ASSET_FINANCIAL_REPORT_USER_PROMPT = """Crie um relatório financeiro sema
 5. **Seja transparente sobre lacunas:** Se um preço solicitado ou uma evidência não estiver presente, informe que esse dado não estava disponível nos dados fornecidos, em vez de tentar adivinhá-lo.
 6. **Estrutura e formato:** Siga rigorosamente esta estrutura em Markdown:
    - ## Relatório Financeiro Semanal do Ativo: [Ticker] — [Nome do ativo]
-   - **Data:** [Data atual]
-   - **Período do relatório:** [Início da semana] a [Fim da semana]
+   - **Data:** escreva no formato `16 de Novembro de 2026` (dia, mês por extenso em português com inicial maiúscula e ano; não use formato ISO).
+   - **Período do relatório:** escreva as datas por extenso em português. Se início e fim forem no mesmo mês, use `16 a 22 de Novembro de 2026`; se forem em meses diferentes, use `30 de Outubro a 3 de Novembro de 2026`. Não use formato ISO.
    - **Classe de ativos / Setor:** [Classe de ativos / Setor]
    - ### Resumo Executivo
    - ### Desempenho dos Preços
