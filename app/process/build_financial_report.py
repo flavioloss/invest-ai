@@ -20,16 +20,13 @@ class FinancialReportBuilder:
     def __init__(
         self,
         model_name: str = "gemini/gemini-2.5-flash",
-        temperature: float = 0.1,
         api_key: str = None,
     ):
         self.model_name = model_name
-        self.temperature = temperature
         self.api_key = api_key or os.getenv("GEMINI_API_KEY")
         self.llm = LLM(
             model_name=self.model_name,
-            api_key=self.api_key,
-            temperature=self.temperature,
+            api_key=self.api_key
         )
 
     def get_user_allocation(self, user_id: int, asset_class: str) -> list:
