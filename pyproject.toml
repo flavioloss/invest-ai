@@ -21,4 +21,5 @@ dependencies = [
     "yfinance>=1.1.0",
     "google-search-results>=2.4.2",
     "trafilatura>=2.3.1",
+    "json-repair>=0.64.9",
 ]
