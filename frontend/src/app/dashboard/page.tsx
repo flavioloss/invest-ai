@@ -24,6 +24,7 @@ const actions = [
   { href: "/chat", label: "Converse com a InvestAI", detail: "Tire dúvidas sobre seus investimentos.", icon: "chat", accent: "emerald" },
   { href: "/allocations", label: "Atualize sua alocação", detail: "Ajuste os percentuais da sua estratégia.", icon: "allocation", accent: "sky" },
   { href: "/investments", label: "Atualize seus investimentos", detail: "Revise os valores da sua carteira.", icon: "investments", accent: "teal" },
+  { href: "/reports", label: "Gerar relatório", detail: "Analise preços, notícias e tendências dos seus ativos.", icon: "report", accent: "emerald" },
   { href: "/settings", label: "Configurações", detail: "Altere sua senha e gerencie sua conta.", icon: "settings", accent: "amber" },
 ] as const;
 
@@ -35,6 +36,7 @@ function ActionIcon({ kind }: { kind: (typeof actions)[number]["icon"] }) {
   if (kind === "chat") return <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.5 8.5 0 0 1-3.7-.8L4 20l1.2-3.3A7.2 7.2 0 0 1 4 12c0-4.1 3.6-7.5 8-7.5s8 3.1 8 7Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/></svg>;
   if (kind === "allocation") return <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 18V6m0 12h16M7 14l4-4 3 2 5-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/><path d="M16 6h3v3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
   if (kind === "investments") return <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19V9m7 10V5m7 14v-7M3 19h18" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/><path d="m4 6 5 2 5-4 6 2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+  if (kind === "report") return <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3.75h7l4.25 4.3V20a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1V4.75a1 1 0 0 1 1-1Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/><path d="M14 4v4h4M9 13h6M9 16.5h6M9 9.5h1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>;
   return <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" stroke="currentColor" strokeWidth="1.5"/><path d="M19.4 15.1a1.7 1.7 0 0 0 1.2-1.6v-1a1.7 1.7 0 0 0-1.2-1.6 1.7 1.7 0 0 1-.8-2.8 1.7 1.7 0 0 0-2.4-2.4 1.7 1.7 0 0 1-2.8-.8 1.7 1.7 0 0 0-3.2 0 1.7 1.7 0 0 1-2.8.8 1.7 1.7 0 0 0-2.4 2.4 1.7 1.7 0 0 1-.8 2.8A1.7 1.7 0 0 0 3 12.5v1a1.7 1.7 0 0 0 1.2 1.6 1.7 1.7 0 0 1 .8 2.8 1.7 1.7 0 0 0 2.4 2.4 1.7 1.7 0 0 1 2.8.8 1.7 1.7 0 0 0 3.2 0 1.7 1.7 0 0 1 2.8-.8 1.7 1.7 0 0 0 2.4-2.4 1.7 1.7 0 0 1 .8-2.8Z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round"/></svg>;
 }
 
@@ -118,11 +120,12 @@ export default function DashboardPage() {
         <h1 className="text-[clamp(2.5rem,5.5vw,4.7rem)] font-medium leading-[1.02] tracking-[-.07em] text-[#f3f6f2]">Seu patrimônio, <span className="font-serif italic font-normal text-emerald-300">em perspectiva.</span></h1>
         <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-400">Olá, {loading ? "…" : firstName}. Acompanhe como seus investimentos estão distribuídos hoje.</p>
 
-        <section aria-label="Alocação atual por classe" className="mt-8 rounded-[26px] border border-white/[0.1] bg-[#101f2b]/85 p-4 shadow-[0_30px_90px_rgba(0,0,0,.25)] backdrop-blur-xl sm:p-6">
+        <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_270px]">
+        <section aria-label="Alocação atual por classe" className="min-w-0 rounded-[26px] border border-white/[0.1] bg-[#101f2b]/85 p-4 shadow-[0_30px_90px_rgba(0,0,0,.25)] backdrop-blur-xl sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3"><div><div className="text-sm font-medium text-white">Alocação atual</div><div className="mt-1 text-xs text-slate-500">Distribuição e valores registrados por classe</div></div><div className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-[10px] text-slate-400 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300"/>Dados da sua carteira</div></div>
 
-          {error ? <div role="alert" className="rounded-2xl border border-rose-200/15 bg-rose-200/[0.05] px-4 py-5 text-sm text-rose-200">{error}</div> : loading ? <div className="grid min-h-[250px] place-items-center text-sm text-slate-500">Carregando sua alocação…</div> : <div className="grid gap-4 md:grid-cols-2">
-            {investedClasses.length === 0 && <div className="rounded-2xl border border-dashed border-white/[0.1] px-5 py-5 text-center md:col-span-2"><div className="text-sm font-medium text-white">Sua carteira ainda não tem valores registrados</div><p className="mt-2 text-xs leading-5 text-slate-500">Adicione seus investimentos para visualizar a distribuição por classe.</p><Link href="/investments" className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-300 px-4 py-2.5 text-xs font-semibold text-[#092019] transition hover:bg-emerald-200">Atualize seus investimentos <ArrowIcon className="h-3.5 w-3.5"/></Link></div>}
+          {error ? <div role="alert" className="rounded-2xl border border-rose-200/15 bg-rose-200/[0.05] px-4 py-5 text-sm text-rose-200">{error}</div> : loading ? <div className="grid min-h-[250px] place-items-center text-sm text-slate-500">Carregando sua alocação…</div> : <div className="grid gap-4">
+            {investedClasses.length === 0 && <div className="rounded-2xl border border-dashed border-white/[0.1] px-5 py-5 text-center"><div className="text-sm font-medium text-white">Sua carteira ainda não tem valores registrados</div><p className="mt-2 text-xs leading-5 text-slate-500">Adicione seus investimentos para visualizar a distribuição por classe.</p><Link href="/investments" className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-300 px-4 py-2.5 text-xs font-semibold text-[#092019] transition hover:bg-emerald-200">Atualize seus investimentos <ArrowIcon className="h-3.5 w-3.5"/></Link></div>}
             {currencyGroups.map((group) => <div key={group.currency} className="flex min-w-0 flex-col rounded-2xl border border-white/[0.06] bg-[#091722]/75 p-4 sm:p-5">
               <h3 className="text-xs font-medium uppercase tracking-[.12em] text-slate-300">{group.label} <span className="text-slate-500">({group.currency})</span></h3>
               {group.items.length === 0 ? <div className="grid min-h-[210px] place-items-center text-xs text-slate-500">Nenhum investimento registrado em {group.label.toLowerCase()}.</div> : <>
@@ -152,19 +155,20 @@ export default function DashboardPage() {
           <p className="mt-4 text-[10px] leading-4 text-slate-600">Valores conforme os investimentos registrados na sua conta. Atualize os valores para manter a visão da carteira em dia.</p>
         </section>
 
-        <section className="mt-8">
-          <div className="mb-3 flex items-center justify-between"><h2 className="text-xs font-medium tracking-[.12em] text-slate-400">O QUE VOCÊ QUER FAZER?</h2><span className="text-[10px] text-slate-600">Acesso rápido</span></div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <aside className="lg:sticky lg:top-6">
+          <div className="mb-3 flex items-center justify-between lg:items-start"><div><h2 className="text-xs font-medium tracking-[.12em] text-slate-400">O QUE VOCÊ QUER FAZER?</h2><span className="mt-1 block text-[10px] text-slate-600">Acesso rápido</span></div></div>
+          <div className="space-y-3">
             {actions.map((action) => {
               const accent = action.accent === "emerald" ? "text-emerald-200 bg-emerald-200/[0.07] border-emerald-200/10 group-hover:border-emerald-200/25" : action.accent === "sky" ? "text-sky-200 bg-sky-200/[0.07] border-sky-200/10 group-hover:border-sky-200/25" : action.accent === "teal" ? "text-teal-200 bg-teal-200/[0.07] border-teal-200/10 group-hover:border-teal-200/25" : "text-amber-100 bg-amber-100/[0.06] border-amber-100/10 group-hover:border-amber-100/25";
-              return <Link key={action.href} href={action.href} className="group flex min-h-[132px] items-center gap-3.5 rounded-2xl border border-white/[0.08] bg-[#101f2b]/70 p-4 transition duration-300 hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-[#122431] sm:p-5">
+              return <Link key={action.href} href={action.href} className="group flex min-h-[82px] items-center gap-3.5 rounded-2xl border border-white/[0.08] bg-[#101f2b]/70 p-3.5 transition duration-300 hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-[#122431]">
                 <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${accent}`}><ActionIcon kind={action.icon}/></span>
-                <span className="min-w-0 flex-1"><span className="block text-[13px] font-medium leading-5 text-white">{action.label}</span><span className="mt-1 block text-[10px] leading-4 text-slate-500">{action.detail}</span></span>
+                <span className="min-w-0 flex-1"><span className="block text-[12px] font-medium leading-4 text-white">{action.label}</span><span className="mt-1 block text-[10px] leading-4 text-slate-500">{action.detail}</span></span>
                 <ArrowIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-white"/>
               </Link>;
             })}
           </div>
-        </section>
+        </aside>
+        </div>
       </section>
 
       <footer className="relative mx-auto flex max-w-[1120px] flex-col gap-2 border-t border-white/[0.07] px-5 py-5 text-[10px] text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12"><span>InvestAI · Seu espaço de investimento</span><Link href="/" className="transition hover:text-slate-300">Voltar à página inicial</Link></footer>

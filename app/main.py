@@ -347,7 +347,6 @@ async def invest_ai_chat(
         llm = LLM(
             model_name="gemini/gemini-2.5-flash",
             api_key=os.getenv("GEMINI_API_KEY"),
-            temperature=0.1,
             available_tools=available_tools,
             verbose=True,
         )
@@ -516,7 +515,29 @@ async def create_asset_financial_report(
 ):
     """Return this week's report for an asset, generating it if not cached."""
     try:
+        with DatabaseConnection() as db:
+            eligible_asset = db.execute_query(
+                """
+                SELECT da.tick_code, ac.asset_class_name
+                FROM invest_ai.fact_asset_allocation AS fa
+                INNER JOIN invest_ai.dim_asset AS da ON da.asset_id = fa.asset_id
+                INNER JOIN invest_ai.dim_asset_class AS ac
+                    ON ac.asset_class_id = da.asset_class_id
+                WHERE fa.user_id = %(user_id)s
+                  AND fa.asset_id = %(asset_id)s
+                  AND fa.desired_alloc > 0
+                  AND ac.asset_class_name IN ('BDR', 'Stock')
+                """,
+                {"user_id": current_user["user_id"], "asset_id": asset_id},
+            )
+        if not eligible_asset:
+            raise HTTPException(
+                status_code=404,
+                detail="Asset not found in your eligible desired allocation.",
+            )
         return FinancialReportBuilder().build_asset_financial_report(asset_id=asset_id)
+    except HTTPException:
+        raise
     except LookupError:
         raise HTTPException(status_code=404, detail="Asset not found")
     except Exception as error:
