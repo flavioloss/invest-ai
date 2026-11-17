@@ -89,7 +89,6 @@ the investments.""",
         self.llm = LLM(
             model_name="gemini/gemini-2.5-flash",
             api_key=os.getenv("GEMINI_API_KEY"),
-            temperature=0.1,
             available_tools=self.available_tools,
             verbose=True,
         )

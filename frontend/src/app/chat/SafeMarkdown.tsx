@@ -2,12 +2,26 @@
 
 import React from 'react';
 
-// Custom inline parser for bold, italic, code
+// Custom inline parser for links, bold, italic, and code.
 const parseInline = (text: string): React.ReactNode[] => {
-  const regex = /(\*\*.*?\*\*|\*.*?\*|`.*?`)/g;
+  const regex = /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*.*?\*\*|\*.*?\*|`.*?`)/g;
   const splitText = text.split(regex);
   
   return splitText.map((part, index) => {
+    const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/i);
+    if (linkMatch) {
+      let safeHref: string | null = null;
+      try {
+        const url = new URL(linkMatch[2]);
+        if (url.protocol === "http:" || url.protocol === "https:") safeHref = url.href;
+      } catch {
+        safeHref = null;
+      }
+      if (safeHref) {
+        return <a key={index} href={safeHref} target="_blank" rel="noopener noreferrer" className="break-words text-emerald-200 underline decoration-emerald-200/40 underline-offset-2 hover:text-emerald-100">{linkMatch[1]}</a>;
+      }
+      return linkMatch[1];
+    }
     if (part.startsWith('**') && part.endsWith('**')) {
       return <strong key={index} className="font-bold text-white">{part.slice(2, -2)}</strong>;
     }

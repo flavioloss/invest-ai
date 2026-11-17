@@ -36,6 +36,7 @@ from pydantic import BaseModel, Field
 from datetime import date, timedelta
 from psycopg2 import IntegrityError
 from app.process.db_conn import DatabaseConnection
+from app.process.build_financial_report import FinancialReportBuilder
 import uvicorn
 import os
 import json
@@ -346,7 +347,6 @@ async def invest_ai_chat(
         llm = LLM(
             model_name="gemini/gemini-2.5-flash",
             api_key=os.getenv("GEMINI_API_KEY"),
-            temperature=0.1,
             available_tools=available_tools,
             verbose=True,
         )
@@ -507,6 +507,41 @@ async def fetch_user_investments(current_user: dict = Depends(get_current_user))
     if "error" in result:
         raise HTTPException(status_code=500, detail=result["error"])
     return result
+
+
+@app.post("/assets/{asset_id}/financial-report")
+async def create_asset_financial_report(
+    asset_id: int, current_user: dict = Depends(get_current_user)
+):
+    """Return this week's report for an asset, generating it if not cached."""
+    try:
+        with DatabaseConnection() as db:
+            eligible_asset = db.execute_query(
+                """
+                SELECT da.tick_code, ac.asset_class_name
+                FROM invest_ai.fact_asset_allocation AS fa
+                INNER JOIN invest_ai.dim_asset AS da ON da.asset_id = fa.asset_id
+                INNER JOIN invest_ai.dim_asset_class AS ac
+                    ON ac.asset_class_id = da.asset_class_id
+                WHERE fa.user_id = %(user_id)s
+                  AND fa.asset_id = %(asset_id)s
+                  AND fa.desired_alloc > 0
+                  AND ac.asset_class_name IN ('BDR', 'Stock')
+                """,
+                {"user_id": current_user["user_id"], "asset_id": asset_id},
+            )
+        if not eligible_asset:
+            raise HTTPException(
+                status_code=404,
+                detail="Asset not found in your eligible desired allocation.",
+            )
+        return FinancialReportBuilder().build_asset_financial_report(asset_id=asset_id)
+    except HTTPException:
+        raise
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=f"Could not create asset report: {error}")
 
 
 @app.put("/investments")
