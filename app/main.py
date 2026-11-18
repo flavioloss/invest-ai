@@ -33,13 +33,15 @@ from app.auth.api_auth import (
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from psycopg2 import IntegrityError
 from app.process.db_conn import DatabaseConnection
 from app.process.build_financial_report import FinancialReportBuilder
 import uvicorn
 import os
 import json
+import math
+import requests
 from dotenv import load_dotenv
 from typing import Dict, List, Union
 from fastapi.middleware.cors import CORSMiddleware
@@ -498,6 +500,36 @@ async def fetch_allocations(
         raise HTTPException(
             status_code=500,
             detail="Não foi possível carregar as alocações. Tente novamente.",
+        )
+
+
+@app.get("/exchange-rate")
+def fetch_usd_brl_exchange_rate(
+    current_user: dict = Depends(get_current_user),
+):
+    """Return the latest published USD-to-BRL reference rate."""
+    del current_user  # Authentication keeps this endpoint consistent with dashboard data.
+    try:
+        response = requests.get(
+            "https://api.frankfurter.dev/v2/rate/USD/BRL",
+            timeout=5,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        rate = payload.get("rate")
+        if not isinstance(rate, (int, float)) or not math.isfinite(rate) or rate <= 0:
+            raise ValueError("The rate provider returned an invalid USD/BRL rate.")
+        return {
+            "base": "USD",
+            "quote": "BRL",
+            "rate": rate,
+            "date": payload.get("date"),
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        }
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        raise HTTPException(
+            status_code=502,
+            detail="Não foi possível obter a cotação USD/BRL no momento.",
         )
 
 
