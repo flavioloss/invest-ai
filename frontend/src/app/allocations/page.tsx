@@ -796,7 +796,7 @@ export default function AllocationsPage() {
             disabled={updatingInvestments || loading || dirty}
             className="px-4 py-2 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700/60 rounded-xl disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {updatingInvestments ? "Atualizando..." : "Atualizar Investimento"}
+            {updatingInvestments ? "Sincronizando..." : "Sincronizar Investimentos"}
           </button>
           <Link
             href="/dashboard"
