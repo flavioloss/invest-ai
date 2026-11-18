@@ -581,7 +581,12 @@ export default function AllocationsPage() {
       if (!classAllocs.some((item) => item.asset_class === assetClass)) {
         setClassAllocs((current) => [
           ...current,
-          { asset_class: assetClass, current_alloc: 0, desired_alloc: 0 },
+          {
+            asset_class: assetClass,
+            current_alloc: 0,
+            desired_alloc: 0,
+            investment_value: 0,
+          },
         ]);
         setEditedClassAllocs((current) => ({ ...current, [assetClass]: "0.00" }));
       }
@@ -614,6 +619,7 @@ export default function AllocationsPage() {
                   asset_class: asset.asset_class,
                   current_alloc: 0,
                   desired_alloc: 0,
+                  investment_value: 0,
                 },
               ]
         );
