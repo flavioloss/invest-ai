@@ -232,6 +232,7 @@ interface AssetClassAlloc {
   asset_class: string;
   current_alloc: number;
   desired_alloc: number;
+  investment_value: number;
 }
 
 interface AssetAlloc {
@@ -265,10 +266,23 @@ const ASSET_CLASS_ICONS: Record<string, string> = {
   Cripto: "₿",
 };
 
+const ASSET_CLASS_CURRENCY: Record<string, "BRL" | "USD"> = {
+  ETF: "USD",
+  Stock: "USD",
+  FII: "BRL",
+  BDR: "BRL",
+  "Renda fixa": "BRL",
+  Cripto: "USD",
+  "Government bond": "USD",
+  "Corporate bond": "USD",
+};
+
 /* ── Main Page ─────────────────────────────────────────────────────── */
 export default function AllocationsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [updatingInvestments, setUpdatingInvestments] = useState(false);
+  const [usdBrlRate, setUsdBrlRate] = useState<number | null>(null);
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error";
@@ -332,6 +346,16 @@ export default function AllocationsPage() {
       setAssetAllocs(data.asset_allocations);
       setAvailableAssetClasses(data.available_asset_classes || []);
       setAvailableAssets(data.available_assets || []);
+      const rateResponse = await fetch(`${getApiUrl()}/exchange-rate`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (rateResponse.ok) {
+        const rateData = await rateResponse.json();
+        setUsdBrlRate(rateData.rate);
+      } else {
+        setUsdBrlRate(null);
+      }
 
       // Initialize editable state
       const classEdits: Record<string, string> = {};
@@ -363,6 +387,55 @@ export default function AllocationsPage() {
   useEffect(() => {
     fetchAllocations();
   }, [fetchAllocations]);
+
+  const handleUpdateInvestments = async () => {
+    setUpdatingInvestments(true);
+    try {
+      const token = localStorage.getItem("token");
+      const userResponse = await fetch(`${getApiUrl()}/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!userResponse.ok) throw new Error("Não foi possível obter os dados da conta.");
+      const { user_id } = await userResponse.json();
+      const response = await fetch(`${getApiUrl()}/update_user_investments`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ user_id }),
+      });
+      if (!response.ok) throw new Error("Falha ao atualizar investimentos.");
+      await fetchAllocations();
+      setToast({ message: "Investimentos atualizados com sucesso.", type: "success" });
+    } catch (error) {
+      setToast({
+        message: error instanceof Error ? error.message : "Falha ao atualizar investimentos.",
+        type: "error",
+      });
+    } finally {
+      setUpdatingInvestments(false);
+    }
+  };
+
+  const convertedClassTotal = classAllocs.reduce((sum, item) => {
+    const sourceCurrency = ASSET_CLASS_CURRENCY[item.asset_class] || "BRL";
+    const convertedValue = sourceCurrency === "USD"
+      ? (usdBrlRate ? item.investment_value * usdBrlRate : item.investment_value)
+      : item.investment_value;
+    return sum + convertedValue;
+  }, 0);
+
+  const currentAllocation = (item: AssetClassAlloc) => {
+    if (convertedClassTotal <= 0 || usdBrlRate === null) {
+      return item.current_alloc;
+    }
+    const sourceCurrency = ASSET_CLASS_CURRENCY[item.asset_class] || "BRL";
+    const convertedValue = sourceCurrency === "USD"
+      ? item.investment_value * (usdBrlRate || 1)
+      : item.investment_value;
+    return convertedValue / convertedClassTotal;
+  };
 
   // Group assets by class and calculate each allocation total.
   const assetsByClass: Record<string, AssetAlloc[]> = {};
@@ -508,7 +581,12 @@ export default function AllocationsPage() {
       if (!classAllocs.some((item) => item.asset_class === assetClass)) {
         setClassAllocs((current) => [
           ...current,
-          { asset_class: assetClass, current_alloc: 0, desired_alloc: 0 },
+          {
+            asset_class: assetClass,
+            current_alloc: 0,
+            desired_alloc: 0,
+            investment_value: 0,
+          },
         ]);
         setEditedClassAllocs((current) => ({ ...current, [assetClass]: "0.00" }));
       }
@@ -541,6 +619,7 @@ export default function AllocationsPage() {
                   asset_class: asset.asset_class,
                   current_alloc: 0,
                   desired_alloc: 0,
+                  investment_value: 0,
                 },
               ]
         );
@@ -710,12 +789,22 @@ export default function AllocationsPage() {
             Alocações
           </h1>
         </div>
-        <Link
-          href="/dashboard"
-          className="px-4 py-2 text-sm font-semibold text-slate-300 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded-xl btn-secondary"
-        >
-          ← Voltar ao Painel
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleUpdateInvestments}
+            disabled={updatingInvestments || loading || dirty}
+            className="px-4 py-2 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700/60 rounded-xl disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {updatingInvestments ? "Sincronizando..." : "Sincronizar Investimentos"}
+          </button>
+          <Link
+            href="/dashboard"
+            className="px-4 py-2 text-sm font-semibold text-slate-300 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded-xl btn-secondary"
+          >
+            ← Voltar ao Painel
+          </Link>
+        </div>
       </div>
 
       {loading ? (
@@ -815,12 +904,12 @@ export default function AllocationsPage() {
                         <div
                           className="h-full bg-brand-accent rounded-full transition-all duration-500"
                           style={{
-                            width: `${Math.min(c.current_alloc * 100, 100)}%`,
+                            width: `${Math.min(currentAllocation(c) * 100, 100)}%`,
                           }}
                         />
                       </div>
                       <span className="text-sm font-semibold text-slate-200 font-mono min-w-[52px] text-right">
-                        {pct(c.current_alloc)}
+                        {pct(currentAllocation(c))}
                       </span>
                     </div>
                   </div>
