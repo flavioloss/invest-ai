@@ -26,6 +26,7 @@ const actions = [
   { href: "/allocations", label: "Atualize sua alocação", detail: "Ajuste os percentuais da sua estratégia.", icon: "allocation", accent: "sky" },
   { href: "/investments", label: "Atualize seus investimentos", detail: "Revise os valores da sua carteira.", icon: "investments", accent: "teal" },
   { href: "/reports", label: "Gerar relatório", detail: "Analise preços, notícias e tendências dos seus ativos.", icon: "report", accent: "emerald" },
+  { href: "/user-reports", label: "Relatório da carteira", detail: "Receba uma análise semanal alinhada ao seu perfil e objetivos.", icon: "report", accent: "teal" },
   { href: "/settings", label: "Configurações", detail: "Altere sua senha e gerencie sua conta.", icon: "settings", accent: "amber" },
 ] as const;
 
