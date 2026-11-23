@@ -576,6 +576,25 @@ async def create_asset_financial_report(
         raise HTTPException(status_code=500, detail=f"Could not create asset report: {error}")
 
 
+@app.post("/user-reports/{asset_class}")
+async def create_user_financial_report(
+    asset_class: str, current_user: dict = Depends(get_current_user)
+):
+    """Return this week's personalized report for a supported portfolio class."""
+    if asset_class.casefold() not in {"bdr", "stock"}:
+        raise HTTPException(status_code=400, detail="Reports are currently available for BDR and Stock.")
+    try:
+        return FinancialReportBuilder().build_financial_report(
+            user_id=current_user["user_id"], asset_class=asset_class
+        )
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=f"Could not create user report: {error}")
+
+
 @app.put("/investments")
 async def update_user_investments_values(
     request: InvestmentsUpdateRequest,

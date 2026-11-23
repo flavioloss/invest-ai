@@ -86,14 +86,14 @@ BUILD_USER_FINANCIAL_REPORT_USER_PROMPT = """Crie um relatório financeiro seman
      Resuma os principais pontos e aspectos a acompanhar na gestão de riscos.
 
 Dados de contexto:
+Perfil e objetivos da pessoa usuária:
+{user_profile_context}
+
 Contexto da alocação da pessoa usuária:
 {user_allocation_context}
 
-Contexto dos preços dos ativos:
-{asset_price_context}
-
-Contexto das notícias sobre os ativos:
-{asset_news_context}
+Relatórios semanais dos ativos da carteira (incluem preços, desempenho, notícias e análise):
+{asset_reports_context}
 """
 
 
