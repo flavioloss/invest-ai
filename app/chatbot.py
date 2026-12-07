@@ -87,8 +87,8 @@ the investments.""",
             }
         ]
         self.llm = LLM(
-            model_name="gemini/gemini-2.5-flash",
-            api_key=os.getenv("GEMINI_API_KEY"),
+            model_name=os.getenv("LITELLM_MODEL"),
+            api_key=os.getenv("LITELLM_API_KEY"),
             available_tools=self.available_tools,
             verbose=True,
         )

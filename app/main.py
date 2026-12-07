@@ -348,7 +348,7 @@ async def invest_ai_chat(
         available_tools = init_tools()
         llm = LLM(
             model_name=os.getenv("LITELLM_MODEL"),
-            api_key=os.getenv("GEMINI_API_KEY"),
+            api_key=os.getenv("LITELLM_API_KEY"),
             available_tools=available_tools,
             verbose=True,
         )
