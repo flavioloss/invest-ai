@@ -97,7 +97,7 @@ the investments.""",
 
     async def process_message(self, message):
         response = self.llm.complete_with_tools(
-            messages=message,
+            user_message=message,
             call_tools=self.available_tools,
             insert_tool_call_instruction=True,
         )

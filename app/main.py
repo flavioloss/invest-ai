@@ -347,7 +347,7 @@ async def invest_ai_chat(
     try:
         available_tools = init_tools()
         llm = LLM(
-            model_name="gemini/gemini-2.5-flash",
+            model_name=os.getenv("LITELLM_MODEL"),
             api_key=os.getenv("GEMINI_API_KEY"),
             available_tools=available_tools,
             verbose=True,
@@ -388,7 +388,7 @@ async def invest_ai_chat(
         )})
 
         response = llm.complete_with_tools(
-            messages=message,
+            user_message=message,
             call_tools=available_tools,
             insert_tool_call_instruction=True,
             chat_history=chat_history
