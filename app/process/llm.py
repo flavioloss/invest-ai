@@ -676,6 +676,7 @@ overall structure.""",
         user_message: Union[str, List[Dict[str, str]]],
         call_tools: Union[Dict[str, Any], List[Any]] = None,
         insert_tool_call_instruction: bool = False,
+        chat_history: Optional[List[Dict[str, str]]] = None,
     ) -> Union[str, Any]:
         """
         Call the LLM with the given messages and tools.
@@ -692,21 +693,30 @@ overall structure.""",
         insert_tool_call_instruction : bool, optional
             If True, a system message describing how to call tools is inserted
             at the start of the messages.
+        chat_history : List[Dict[str, str]], optional
+            Prior conversation messages to prepend to the current request.
+            Each message should contain a ``role`` and ``content`` key.
         """
         if not call_tools:
             call_tools = self.available_tools
 
+        self.available_tools = call_tools
         if not self.available_tools:
             self.available_tools.update(call_tools)
             self.tool_calls_count = {tool: 0 for tool in self.available_tools.keys()}
 
         if isinstance(user_message, str):
-            self.messages = [{"role": "user", "content": user_message}]
+            current_messages = [{"role": "user", "content": user_message}]
         else:
-            self.messages = user_message
+            current_messages = user_message
+
+        self.messages = [
+            dict(message)
+            for message in (chat_history or []) + current_messages
+        ]
 
         if insert_tool_call_instruction:
-            if self.messages[0]["role"] != "system":
+            if not self.messages or self.messages[0]["role"] != "system":
                 self.messages.insert(0, {
                     "role": "system",
                     "content": self.tool_system_prompt.format(
