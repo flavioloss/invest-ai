@@ -26,11 +26,11 @@ class FinancialReportBuilder:
 
     def __init__(
         self,
-        model_name: str = "gemini/gemini-2.5-flash",
-        api_key: str = None,
+        model_name: str = os.getenv("LITELLM_MODEL"),
+        api_key: str = os.getenv("LITELLM_API_KEY"),
     ):
         self.model_name = model_name
-        self.api_key = api_key or os.getenv("GEMINI_API_KEY")
+        self.api_key = api_key
         self.llm = LLM(
             model_name=self.model_name,
             api_key=self.api_key
@@ -495,67 +495,141 @@ class FinancialReportBuilder:
             })
 
 
-    def build_financial_report(self, user_id: int, asset_class: str) -> str:
-        user_allocation = self.get_user_allocation(user_id, asset_class)
-        user_allocation_context = self.build_user_allocation_context(user_allocation)
-        open_date = (datetime.date.today() - timedelta(days=datetime.date.today().weekday())).strftime("%Y-%m-%d")
-        asset_report = ""
-        for values in user_allocation:
-            asset_id = values[0]
-            tick = values[1]
-            with DatabaseConnection() as db:
-                asset_result = db.execute_query("""
-                    SELECT 
-                        price_open, 
-                        price_close, 
-                        week_start, 
-                        week_end, 
-                        news_context
-                    FROM invest_ai.weekly_asset_reports
-                    WHERE asset_id = %(asset_id)s
-                    AND week_start = %(open_date)s
-                """, {"asset_id": asset_id, "open_date": open_date})
-            if asset_result:
-                asset_price_context = f"""
-                Ticker: {tick}
-                Open Price on {asset_result[0][2]}: {asset_result[0][0]:.2f}
-                Close Price on {asset_result[0][3]}: {asset_result[0][1]:.2f}
-                """
-                asset_news_context = asset_result[0][4]
-            else:
-                asset_price_result = self.build_asset_price_context(tick)
-                asset_price_context = f"""
-                Ticker: {tick}
-                Open Price on {asset_price_result['week_open_date']}: {asset_price_result['week_open_price']:.2f}
-                Close Price on {asset_price_result['week_close_date']}: {asset_price_result['week_close_price']:.2f}
-                """
-                news_links = self.get_asset_news_links(tick)
-                asset_news_context = self.web_scrap_news(news_links)
-                self.insert_weekly_asset_report(
-                    asset_id=asset_id,
-                    week_start=asset_price_result['week_open_date'],
-                    week_end=asset_price_result['week_close_date'],
-                    price_open=asset_price_result['week_open_price'],
-                    price_close=asset_price_result['week_close_price'],
-                    news_context=asset_news_context
-                )
-            
-            messages = [
-                {
-                    "role": "system",
-                    "content": BUILD_FINANCIAL_REPORT_SYSTEM_PROMPT
-                },
-                {
-                    "role": "user",
-                    "content":  BUILD_USER_FINANCIAL_REPORT_USER_PROMPT.format(
-                        user_allocation_context=user_allocation_context,
-                        asset_price_context=asset_price_context,
-                        asset_news_context=asset_news_context
-                    )
-                }
-            ]
-            financial_report_response = self.llm.complete(user_message=messages)
-            if financial_report_response and "message" in financial_report_response:
-                asset_report += financial_report_response["message"] + "\n\n"
+    def build_financial_report(self, user_id: int, asset_class: str) -> Dict:
+        """Return or build the signed-in user's report for one class and week."""
+        supported_classes = {"bdr": "BDR", "stock": "Stock"}
+        asset_class = supported_classes.get(asset_class.strip().casefold(), "")
+        if not asset_class:
+            raise ValueError("Reports are currently available for BDR and Stock.")
 
-        return asset_report
+        today = datetime.datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+        current_monday = today - timedelta(days=today.weekday())
+        week_start = current_monday - timedelta(days=7) if today.weekday() == 0 else current_monday
+        week_end = week_start + timedelta(days=4)
+
+        with DatabaseConnection() as db:
+            cached = db.execute_query(
+                """
+                SELECT week_end, covered_assets, user_report
+                FROM invest_ai.weekly_user_reports
+                WHERE user_id = %(user_id)s AND asset_class = %(asset_class)s
+                  AND week_start = %(week_start)s
+                """,
+                {"user_id": user_id, "asset_class": asset_class, "week_start": week_start},
+            )
+        if cached and cached[0][2]:
+            return {
+                "user_id": user_id,
+                "asset_class": asset_class,
+                "week_start": week_start.isoformat(),
+                "week_end": cached[0][0].isoformat(),
+                "covered_assets": list(cached[0][1] or []),
+                "report": cached[0][2],
+                "cached": True,
+            }
+
+        with DatabaseConnection() as db:
+            user_rows = db.execute_query(
+                """
+                SELECT investor_profile, investment_goals, time_horizon,
+                       risk_tolerance, investment_experience
+                FROM invest_ai.dim_user WHERE user_id = %(user_id)s
+                """,
+                {"user_id": user_id},
+            )
+            allocation_rows = db.execute_query(
+                """
+                SELECT da.asset_id, da.tick_code, da.asset_name, da.sector,
+                       fa.desired_alloc::float, fca.desired_alloc::float
+                FROM invest_ai.fact_asset_allocation AS fa
+                INNER JOIN invest_ai.dim_asset AS da ON da.asset_id = fa.asset_id
+                INNER JOIN invest_ai.dim_asset_class AS ac ON ac.asset_class_id = da.asset_class_id
+                LEFT JOIN invest_ai.fact_asset_class_allocation AS fca
+                    ON fca.user_id = fa.user_id AND fca.asset_class_id = da.asset_class_id
+                WHERE fa.user_id = %(user_id)s
+                  AND lower(ac.asset_class_name) = lower(%(asset_class)s)
+                  AND fa.desired_alloc > 0
+                ORDER BY da.tick_code
+                """,
+                {"user_id": user_id, "asset_class": asset_class},
+            )
+        if not user_rows:
+            raise LookupError("User not found")
+        if not allocation_rows:
+            raise LookupError("No assets with a desired allocation were found for this asset class.")
+
+        profile_fields = (
+            "Investor profile", "Investment goals", "Time horizon",
+            "Risk tolerance", "Investment experience",
+        )
+        user_profile_context = "\n".join(
+            f"{label}: {value or 'Not specified'}"
+            for label, value in zip(profile_fields, user_rows[0])
+        )
+        allocation_table = [
+            "| Ticker | Asset | Sector | Asset class | Desired asset allocation | Desired class allocation |",
+            "| --- | --- | --- | --- | ---: | ---: |",
+        ]
+        asset_reports = []
+        covered_assets = []
+        for asset_id, tick, name, sector, desired_alloc, class_alloc in allocation_rows:
+            asset_fraction = float(desired_alloc or 0)
+            class_fraction = float(class_alloc or 0)
+            allocation_table.append(
+                f"| {tick} | {name or '—'} | {sector or '—'} | {asset_class} | "
+                f"{asset_fraction * 100:.2f}% | {class_fraction * 100:.2f}% |"
+            )
+            result = self.build_asset_financial_report(asset_id=int(asset_id))
+            asset_reports.append(f"### {tick}\n{result['report']}")
+            covered_assets.append(tick)
+
+        prompt = BUILD_USER_FINANCIAL_REPORT_USER_PROMPT.format(
+            user_profile_context=user_profile_context,
+            user_allocation_context="\n".join(allocation_table),
+            asset_reports_context="\n\n---\n\n".join(asset_reports),
+        )
+        response = self.llm.complete(user_message=[
+            {"role": "system", "content": BUILD_FINANCIAL_REPORT_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ])
+        if not response or not response.get("message"):
+            raise RuntimeError((response or {}).get("error", "The report could not be generated."))
+        report = self.enforce_report_dates(response["message"], today, week_start, week_end)
+
+        with DatabaseConnection() as db:
+            db.execute_query(
+                """
+                INSERT INTO invest_ai.weekly_user_reports
+                    (user_id, asset_class, week_start, week_end, covered_assets, user_report)
+                VALUES
+                    (%(user_id)s, %(asset_class)s, %(week_start)s, %(week_end)s,
+                     %(covered_assets)s, %(user_report)s)
+                ON CONFLICT (user_id, asset_class, week_start) DO NOTHING
+                """,
+                {
+                    "user_id": user_id,
+                    "asset_class": asset_class,
+                    "week_start": week_start,
+                    "week_end": week_end,
+                    "covered_assets": covered_assets,
+                    "user_report": report,
+                },
+            )
+            saved = db.execute_query(
+                """
+                SELECT week_end, covered_assets, user_report
+                FROM invest_ai.weekly_user_reports
+                WHERE user_id = %(user_id)s AND asset_class = %(asset_class)s
+                  AND week_start = %(week_start)s
+                """,
+                {"user_id": user_id, "asset_class": asset_class, "week_start": week_start},
+            )
+        return {
+            "user_id": user_id,
+            "asset_class": asset_class,
+            "week_start": week_start.isoformat(),
+            "week_end": saved[0][0].isoformat(),
+            "covered_assets": list(saved[0][1] or []),
+            "report": saved[0][2],
+            "cached": saved[0][2] != report,
+        }

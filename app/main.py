@@ -347,8 +347,8 @@ async def invest_ai_chat(
     try:
         available_tools = init_tools()
         llm = LLM(
-            model_name="gemini/gemini-2.5-flash",
-            api_key=os.getenv("GEMINI_API_KEY"),
+            model_name=os.getenv("LITELLM_MODEL"),
+            api_key=os.getenv("LITELLM_API_KEY"),
             available_tools=available_tools,
             verbose=True,
         )
@@ -388,7 +388,7 @@ async def invest_ai_chat(
         )})
 
         response = llm.complete_with_tools(
-            messages=message,
+            user_message=message,
             call_tools=available_tools,
             insert_tool_call_instruction=True,
             chat_history=chat_history
@@ -574,6 +574,25 @@ async def create_asset_financial_report(
         raise HTTPException(status_code=404, detail="Asset not found")
     except Exception as error:
         raise HTTPException(status_code=500, detail=f"Could not create asset report: {error}")
+
+
+@app.post("/user-reports/{asset_class}")
+async def create_user_financial_report(
+    asset_class: str, current_user: dict = Depends(get_current_user)
+):
+    """Return this week's personalized report for a supported portfolio class."""
+    if asset_class.casefold() not in {"bdr", "stock"}:
+        raise HTTPException(status_code=400, detail="Reports are currently available for BDR and Stock.")
+    try:
+        return FinancialReportBuilder().build_financial_report(
+            user_id=current_user["user_id"], asset_class=asset_class
+        )
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=f"Could not create user report: {error}")
 
 
 @app.put("/investments")
